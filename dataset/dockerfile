@@ -1,0 +1,56 @@
+FROM python:3.11-slim
+
+ENV PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PIP_NO_CACHE_DIR=1 \
+    GRASPIT_INPUT=/data/input \
+    GRASPIT_OUTPUT=/data/output
+
+# Systembibliotheken für Bildverarbeitung und 3D-Geometrie.
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        bash \
+        libgl1 \
+        libglib2.0-0 \
+        libgomp1 \
+        libsm6 \
+        libxext6 \
+        libxrender1 && \
+    rm -rf /var/lib/apt/lists/*
+
+# PyTorch-CPU-Version für Dataset und DataLoader.
+RUN python -m pip install --upgrade pip && \
+    python -m pip install \
+        --index-url https://download.pytorch.org/whl/cpu \
+        torch==2.5.1 \
+        torchvision==0.20.1
+
+# Geplante Abhängigkeiten für Import, HDF5-Konvertierung,
+# Geometrie, Export und Browser-Viewer.
+RUN python -m pip install \
+        numpy==1.26.4 \
+        scipy==1.13.1 \
+        h5py==3.12.1 \
+        Pillow==10.4.0 \
+        PyYAML==6.0.2 \
+        opencv-python-headless==4.10.0.84 \
+        open3d==0.19.0 \
+        trimesh==4.5.3 \
+        matplotlib==3.9.2 \
+        plotly==5.24.1 \
+        streamlit==1.41.1 \
+        pyarrow==18.1.0 \
+        pytest==8.3.4 \
+        "usd-core>=24.8,<26"
+
+# Hier wird später das Git-Projekt hineingemountet.
+WORKDIR /workspace
+
+# Dokumentiert den vorgesehenen Streamlit-Port.
+EXPOSE 8501
+
+# Führt den beim Start übergebenen Befehl samt Argumenten aus.
+ENTRYPOINT ["/bin/sh", "-c", "exec \"$@\"", "--"]
+
+# Standard, wenn kein Befehl angegeben wird.
+CMD ["python", "--version"]

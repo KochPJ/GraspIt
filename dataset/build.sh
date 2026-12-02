@@ -1,0 +1,1 @@
+docker build -t graspit-dataset-tools:latest .
