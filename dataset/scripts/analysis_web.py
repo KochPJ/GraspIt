@@ -1,4 +1,10 @@
 #!/usr/bin/env python3
+"""
+Streamlit-Webseite für die GraspIT-Dataset-Analyse.
+
+Diese Datei startet scripts.analyze_dataset als separaten Python-Prozess
+und zeigt dessen progress.json während der Verarbeitung an.
+"""
 
 from __future__ import annotations
 
@@ -12,7 +18,10 @@ import streamlit as st
 
 
 DATASET_ROOT = Path(
-    os.environ.get("GRASPIT_DATASET_ROOT", "/data/dataset")
+    os.environ.get(
+        "GRASPIT_DATASET_ROOT",
+        "/data/dataset",
+    )
 )
 
 OUTPUT_DIR = Path(
@@ -27,12 +36,23 @@ REPORT_PATH = OUTPUT_DIR / "analysis.json"
 LATEX_PATH = OUTPUT_DIR / "analysis.tex"
 LOG_PATH = OUTPUT_DIR / "analysis.log"
 
+STAGES = (
+    "close",
+    "lift",
+    "horizontal",
+    "pendulum",
+)
+
 
 st.set_page_config(
     page_title="GraspIT Dataset Analysis",
     layout="wide",
 )
 
+
+# ---------------------------------------------------------------------
+# Hilfsfunktionen
+# ---------------------------------------------------------------------
 
 def read_json_file(path: Path):
     if not path.is_file():
@@ -45,7 +65,7 @@ def read_json_file(path: Path):
         return None
 
 
-def format_stat(value: dict | None, digits=2):
+def format_stat(value, digits=2):
     if not value or not value.get("count"):
         return "–"
 
@@ -57,7 +77,23 @@ def format_stat(value: dict | None, digits=2):
     )
 
 
-def build_overview(statistics):
+def log_tail():
+    if not LOG_PATH.is_file():
+        return ""
+
+    try:
+        lines = LOG_PATH.read_text(
+            encoding="utf-8",
+            errors="replace",
+        ).splitlines()
+
+        return "\n".join(lines[-100:])
+
+    except OSError as exc:
+        return f"Log konnte nicht gelesen werden: {exc}"
+
+
+def overview_rows(statistics):
     rows = []
 
     for kind in ("synt", "real", "combined"):
@@ -74,13 +110,18 @@ def build_overview(statistics):
                 "Szenen": counts["scenes"],
                 "Frames": counts["frames"],
                 "RGB + Tiefe": (
-                    counts["frames_with_rgb_and_depth_datasets"]
+                    counts["frames_with_rgb_and_depth"]
                 ),
                 "Frames/Szene": format_stat(
-                    group["frames_per_scene"], 1
+                    group["frames_per_scene"],
+                    1,
                 ),
-                "Objektinstanzen": counts["object_instances"],
-                "Unique Asset-IDs": counts["unique_asset_ids"],
+                "Objektinstanzen": (
+                    counts["object_instances"]
+                ),
+                "Unique Asset-IDs": (
+                    counts["unique_asset_ids"]
+                ),
                 "Objekte/Szene": format_stat(
                     group["objects_per_scene"]
                 ),
@@ -89,16 +130,13 @@ def build_overview(statistics):
                 ),
                 "Good": counts["good_grasps"],
                 "Bad": counts["bad_grasps"],
-                "Score ungültig": (
-                    counts["nonfinite_grasp_scores"]
-                ),
             }
         )
 
     return rows
 
 
-def build_geometry_table(statistics):
+def geometry_rows(statistics):
     rows = []
 
     for kind in ("synt", "real", "combined"):
@@ -112,9 +150,18 @@ def build_geometry_table(statistics):
         rows.append(
             {
                 "Bereich": kind,
-                "Größe X [m]": format_stat(sizes["x"], 3),
-                "Größe Y [m]": format_stat(sizes["y"], 3),
-                "Größe Z [m]": format_stat(sizes["z"], 3),
+                "Größe X [m]": format_stat(
+                    sizes["x"],
+                    3,
+                ),
+                "Größe Y [m]": format_stat(
+                    sizes["y"],
+                    3,
+                ),
+                "Größe Z [m]": format_stat(
+                    sizes["z"],
+                    3,
+                ),
                 "Kamera–Objektursprung [m]": format_stat(
                     group["camera_to_visible_object_origin_m"],
                     3,
@@ -125,7 +172,7 @@ def build_geometry_table(statistics):
     return rows
 
 
-def build_grasp_table(statistics):
+def grasp_rows(statistics):
     rows = []
 
     for kind in ("synt", "real", "combined"):
@@ -135,38 +182,48 @@ def build_grasp_table(statistics):
             continue
 
         counts = group["counts"]
+        slip = group["slip"]
 
         rows.append(
             {
                 "Bereich": kind,
                 "Good": counts["good_grasps"],
                 "Bad": counts["bad_grasps"],
-                "Ungültige Kategorie": (
+                "Kategorie ungültig": (
                     counts["invalid_category_grasps"]
                 ),
                 "Griffe/Szene": format_stat(
-                    group["grasps_per_scene"], 1
+                    group["grasps_per_scene"],
+                    1,
                 ),
                 "Good/Objekt": format_stat(
-                    group["good_grasps_per_object"], 1
+                    group["good_grasps_per_object"],
+                    1,
                 ),
                 "Bad/Objekt": format_stat(
-                    group["bad_grasps_per_object"], 1
+                    group["bad_grasps_per_object"],
+                    1,
                 ),
                 "Score gesamt": format_stat(
-                    group["grasp_score"]["all_finite"], 3
+                    group["scores"]["all_finite"],
+                    3,
                 ),
                 "Score Good": format_stat(
-                    group["grasp_score"]["good_finite"], 3
+                    group["scores"]["good_finite"],
+                    3,
                 ),
                 "Score Bad": format_stat(
-                    group["grasp_score"]["bad_finite"], 3
+                    group["scores"]["bad_finite"],
+                    3,
                 ),
-                "Sichtbare Good-Referenzen": (
-                    counts["visible_good_grasp_frame_references"]
+                "Slip vorhanden": slip["present"],
+                "Slip fehlend": slip["missing"],
+                "Slip parsebar": slip["parse_valid"],
+                "Slip ungültig": (
+                    slip["present_but_invalid"]
                 ),
-                "Sichtbare Bad-Referenzen": (
-                    counts["visible_bad_grasp_frame_references"]
+                "Slip-Schema fehlt: Szenen": (
+                    slip["unavailable_scenes"]
                 ),
             }
         )
@@ -174,14 +231,52 @@ def build_grasp_table(statistics):
     return rows
 
 
+def slip_rows(statistics):
+    rows = []
+
+    for kind in ("synt", "real", "combined"):
+        group = statistics.get(kind)
+
+        if not group:
+            continue
+
+        for stage in STAGES:
+            values = group["slip"]["stages"][stage]
+
+            rows.append(
+                {
+                    "Bereich": kind,
+                    "Stufe": stage,
+                    "XYZ + RPY vollständig": (
+                        values["complete_xyz_rpy"]
+                    ),
+                    "Teilweise fehlend": (
+                        values["partial_xyz_rpy"]
+                    ),
+                    "Alle Werte fehlend": (
+                        values["all_values_missing"]
+                    ),
+                    "XYZ: Achse > 2 cm": (
+                        values["xyz_any_axis_over_2cm"]
+                    ),
+                    "RPY: Achse > 10°": (
+                        values["rpy_any_axis_over_10deg"]
+                    ),
+                }
+            )
+
+    return rows
+
+
 def start_analysis():
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
 
-    # Nur den Prozess dieser Streamlit-Sitzung prüfen.
     previous = st.session_state.get("analysis_process")
 
     if previous is not None and previous.poll() is None:
-        st.warning("In dieser Sitzung läuft bereits eine Analyse.")
+        st.warning(
+            "In dieser Browser-Sitzung läuft bereits eine Analyse."
+        )
         return
 
     command = [
@@ -194,7 +289,10 @@ def start_analysis():
         str(OUTPUT_DIR),
     ]
 
-    # Der Dateilock im Worker verhindert parallele Dataset-Operationen.
+    # Zeitpunkt vor Popen erfassen, damit auch ein sehr schnell
+    # geschriebener Fortschritt als neuer Lauf erkannt wird.
+    start_time = time.time()
+
     with LOG_PATH.open("a", encoding="utf-8") as log:
         log.write(
             "\n===== Neuer Analyselauf "
@@ -211,9 +309,16 @@ def start_analysis():
         )
 
     st.session_state["analysis_process"] = process
-    st.session_state["analysis_started_here"] = True
-    st.success(f"Analyse gestartet. Prozess-ID: {process.pid}")
+    st.session_state["analysis_start_time"] = start_time
 
+    st.success(
+        f"Analyse gestartet. Prozess-ID: {process.pid}"
+    )
+
+
+# ---------------------------------------------------------------------
+# Seite
+# ---------------------------------------------------------------------
 
 st.title("GraspIT Dataset Analysis")
 
@@ -221,28 +326,67 @@ st.write(f"**Dataset:** `{DATASET_ROOT}`")
 st.write(f"**Ausgabe:** `{OUTPUT_DIR}`")
 
 if not DATASET_ROOT.is_dir():
-    st.error("Dataset-Mount wurde nicht gefunden.")
+    st.error(
+        "Dataset-Mount wurde nicht gefunden."
+    )
     st.stop()
 
-st.warning(
-    "Die vier ursprünglichen Slip-Test-Stufen und die Filter-Funnel-"
-    "Zahlen sind im aktuellen HDF5-Schema nicht separat gespeichert. "
-    "Sie werden deshalb nicht aus finalen Scores geschätzt."
+st.info(
+    "Die Analyse darf parallel zur Konvertierung laufen. "
+    "Währenddessen ist das Ergebnis ein Zwischenstand und kein "
+    "konsistenter Snapshot des gesamten Datensatzes."
 )
 
-if st.button("Analyse starten", type="primary"):
+st.warning(
+    "Die Slip-Tabelle zeigt gespeicherte Werte und "
+    "Grenzwertüberschreitungen. Sie sind noch keine validierten "
+    "Pass-/Fail-Kategorien der vier Stufen. Die Filter-Funnel-Zahlen "
+    "sind weiterhin nicht im Release-HDF5 gespeichert."
+)
+
+if st.button(
+    "Analyse starten",
+    type="primary",
+):
     start_analysis()
 
 
 @st.fragment(run_every="2s")
 def show_progress():
+    process = st.session_state.get("analysis_process")
+    start_time = st.session_state.get("analysis_start_time")
     progress = read_json_file(PROGRESS_PATH)
 
+    # Ein Fortschritt, der älter als der in dieser Sitzung gestartete
+    # Prozess ist, gehört möglicherweise zu einem vorherigen Lauf.
+    if (
+        progress
+        and start_time is not None
+        and progress.get("updated_at_unix", 0) < start_time
+    ):
+        progress = None
+
     if not progress:
-        st.info(
-            "Noch kein Analysefortschritt vorhanden. "
-            "Starte einen Lauf über den Button."
-        )
+        if process is not None and process.poll() is not None:
+            st.error(
+                "Analyse beendet, bevor Fortschritt geschrieben wurde. "
+                f"Exit-Code: {process.returncode}"
+            )
+            st.code(
+                log_tail(),
+                language="text",
+            )
+
+        elif process is not None:
+            st.info(
+                "Worker startet oder sucht nach HDF5-Dateien …"
+            )
+
+        else:
+            st.info(
+                "Noch kein Analysefortschritt vorhanden."
+            )
+
         return
 
     status = progress.get("status", "unknown")
@@ -272,10 +416,10 @@ def show_progress():
         processed,
     )
 
-    current = progress.get("current_file")
+    current_file = progress.get("current_file")
 
-    if current:
-        st.caption(f"Aktuell: `{current}`")
+    if current_file:
+        st.caption(f"Aktuell: `{current_file}`")
 
     if progress.get("error"):
         st.error(progress["error"])
@@ -283,32 +427,47 @@ def show_progress():
     statistics = progress.get("statistics")
 
     if statistics:
-        st.subheader("Übersicht")
-        st.dataframe(
-            build_overview(statistics),
-            hide_index=True,
-            use_container_width=True,
-        )
+        try:
+            st.subheader("Übersicht")
+            st.dataframe(
+                overview_rows(statistics),
+                hide_index=True,
+                use_container_width=True,
+            )
 
-        st.subheader("Geometrie")
-        st.dataframe(
-            build_geometry_table(statistics),
-            hide_index=True,
-            use_container_width=True,
-        )
+            st.subheader("Geometrie")
+            st.dataframe(
+                geometry_rows(statistics),
+                hide_index=True,
+                use_container_width=True,
+            )
 
-        st.subheader("Griffe")
-        st.dataframe(
-            build_grasp_table(statistics),
-            hide_index=True,
-            use_container_width=True,
-        )
+            st.subheader("Griffe")
+            st.dataframe(
+                grasp_rows(statistics),
+                hide_index=True,
+                use_container_width=True,
+            )
 
-        st.caption(
-            "Statistikformat: Mittelwert ± Populationsstandardabweichung "
-            "[Minimum, Maximum]. Abstände werden für sichtbare "
-            "Objekt-Frame-Paare berechnet."
-        )
+            st.subheader("Slip-Werte pro Stufe")
+            st.dataframe(
+                slip_rows(statistics),
+                hide_index=True,
+                use_container_width=True,
+            )
+
+            st.caption(
+                "Statistikformat: Mittelwert ± "
+                "Populationsstandardabweichung "
+                "[Minimum, Maximum]. Slip-Grenzwerte zählen Griffe "
+                "mit mindestens einer überschreitenden Achse."
+            )
+
+        except KeyError as exc:
+            st.warning(
+                "Der gespeicherte Fortschritt verwendet ein anderes "
+                f"Analyseformat: {exc}. Bitte eine neue Analyse starten."
+            )
 
     latest_error = progress.get("latest_error")
 
@@ -316,18 +475,16 @@ def show_progress():
         with st.expander("Letzter Dateifehler"):
             st.json(latest_error)
 
-    process = st.session_state.get("analysis_process")
-
     if process is not None and process.poll() is not None:
-        st.caption(f"Worker beendet mit Exit-Code {process.returncode}.")
+        st.caption(
+            f"Worker beendet mit Exit-Code {process.returncode}."
+        )
 
-    # Eine alte progress.json kann nach einem Containerabbruch
-    # weiterhin "running" anzeigen. Deshalb den Zeitstempel anzeigen.
     updated = progress.get("updated_at_unix")
 
     if updated:
         st.caption(
-            "Letzte Fortschrittsaktualisierung: "
+            "Letzte Aktualisierung: "
             + time.strftime(
                 "%Y-%m-%d %H:%M:%S",
                 time.localtime(updated),
@@ -344,8 +501,8 @@ report = read_json_file(REPORT_PATH)
 
 if report:
     st.write(
-        f"Letzter vollständiger Bericht: "
-        f"{report.get('successful_scenes', 0)} erfolgreiche und "
+        "Letzter abgeschlossener Bericht: "
+        f"{report.get('successful_scenes', 0)} erfolgreiche, "
         f"{report.get('failed_scenes', 0)} fehlerhafte Szenen."
     )
 
@@ -364,17 +521,8 @@ if LATEX_PATH.is_file():
         mime="text/plain",
     )
 
-if LOG_PATH.is_file():
-    with st.expander("Letzte Log-Ausgabe"):
-        try:
-            lines = LOG_PATH.read_text(
-                encoding="utf-8",
-                errors="replace",
-            ).splitlines()
-
-            st.code(
-                "\n".join(lines[-100:]),
-                language="text",
-            )
-        except OSError as exc:
-            st.warning(f"Log konnte nicht gelesen werden: {exc}")
+with st.expander("Letzte Log-Ausgabe"):
+    st.code(
+        log_tail(),
+        language="text",
+    )

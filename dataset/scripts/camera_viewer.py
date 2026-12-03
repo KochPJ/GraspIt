@@ -2,23 +2,24 @@
 """
 GraspIT Release-HDF5 Camera Viewer.
 
-Referenz:
-    OpenCV-Kamera:
-        +X rechts
-        +Y unten
-        +Z vorwärts
+Kameraframe:
+    +X rechts
+    +Y unten
+    +Z vorwärts
 
 Transformationen:
-    OBJ -> Kamera:
-        T_camera_world @ T_world_object @ (scale * p_object)
+    p_camera =
+        T_camera_world
+        @ T_world_object
+        @ (scale * p_object)
 
-    Palm -> Kamera:
+    T_camera_palm =
         T_camera_world @ T_world_palm
 
-Der USD/OpenGL-Kameraflip ist bereits in T_camera_world enthalten.
-Auf OBJ-Punkte wird kein zusätzlicher Flip angewendet.
+Der USD/OpenGL -> OpenCV-Flip ist bereits in T_camera_world
+enthalten. Für OBJ-Punkte wird kein zusätzlicher Flip verwendet.
 
-Der Viewer liest ausschließlich HDF5-Dateien und verändert sie nicht.
+Der Viewer liest HDF5-Dateien nur lesend.
 """
 
 from __future__ import annotations
@@ -28,12 +29,12 @@ import io
 import json
 import os
 import re
-import time
 from pathlib import Path
 
 import h5py
 import matplotlib
 import numpy as np
+import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 from PIL import Image, ImageDraw
@@ -100,7 +101,7 @@ def inspect_scene(
     file_size: int,
     mtime_ns: int,
 ) -> dict:
-    # Teil des Cache-Keys.
+    # Dateigröße und mtime sind Teil des Cache-Keys.
     del file_size, mtime_ns
 
     with h5py.File(path_text, "r") as h5:
@@ -130,7 +131,9 @@ def inspect_scene(
         frames.sort(key=frame_sort_key)
 
         if not frames:
-            raise ValueError("Keine Frames in der HDF5 gefunden.")
+            raise ValueError(
+                "Keine Frames in der HDF5 gefunden."
+            )
 
         return {
             "frames": frames,
@@ -200,37 +203,58 @@ def read_frame(
                 "unterschiedliche Größen."
             )
 
-        intrinsics = group["intrinsics"][:]
-        t_camera_world = group["T_camera_world"][:]
+        intrinsics = np.asarray(
+            group["intrinsics"][:],
+            dtype=np.float64,
+        )
+        t_camera_world = np.asarray(
+            group["T_camera_world"][:],
+            dtype=np.float64,
+        )
 
         if intrinsics.shape != (4,):
             raise ValueError(
                 f"Ungültige Intrinsics: {intrinsics.shape}"
             )
 
-        if t_camera_world.shape != (4, 4):
+        if (
+            not np.isfinite(intrinsics).all()
+            or intrinsics[2] <= 0
+            or intrinsics[3] <= 0
+        ):
             raise ValueError(
-                "T_camera_world muss eine 4x4-Matrix sein."
+                f"Ungültige Intrinsics-Werte: {intrinsics}"
+            )
+
+        if (
+            t_camera_world.shape != (4, 4)
+            or not np.isfinite(t_camera_world).all()
+        ):
+            raise ValueError(
+                "T_camera_world ist keine gültige 4x4-Matrix."
             )
 
         return {
             "rgb": rgb,
             "depth_m": (
-                depth_raw.astype(np.float32) * depth_scale
+                depth_raw.astype(np.float64) * depth_scale
             ),
             "depth_dtype": str(depth_raw.dtype),
             "segmentation": segmentation,
             "labels": labels,
             "intrinsics": intrinsics,
             "T_camera_world": t_camera_world,
-            "visible_object_indices": (
-                group["visible_object_indices"][:]
+            "visible_object_indices": np.asarray(
+                group["visible_object_indices"][:],
+                dtype=np.int64,
             ),
-            "visible_good_ids": (
-                group["visible_good_grasp_ids"][:]
+            "visible_good_ids": np.asarray(
+                group["visible_good_grasp_ids"][:],
+                dtype=np.int64,
             ),
-            "visible_bad_ids": (
-                group["visible_bad_grasp_ids"][:]
+            "visible_bad_ids": np.asarray(
+                group["visible_bad_grasp_ids"][:],
+                dtype=np.int64,
             ),
         }
 
@@ -267,15 +291,28 @@ def read_scene_pool(
                 }
             )
 
-        return {
+        result = {
             "objects": objects,
             "has_table": "table" in h5["scene"],
-            "ids": grasp_group["id"][:],
-            "object_indices": grasp_group["object_index"][:],
-            "scores": grasp_group["score"][:],
-            "categories": grasp_group["category"][:],
-            "transforms_world": (
-                grasp_group["T_world_palm"][:]
+            "ids": np.asarray(
+                grasp_group["id"][:],
+                dtype=np.int64,
+            ),
+            "object_indices": np.asarray(
+                grasp_group["object_index"][:],
+                dtype=np.int64,
+            ),
+            "scores": np.asarray(
+                grasp_group["score"][:],
+                dtype=np.float64,
+            ),
+            "categories": np.asarray(
+                grasp_group["category"][:],
+                dtype=np.int8,
+            ),
+            "transforms_world": np.asarray(
+                grasp_group["T_world_palm"][:],
+                dtype=np.float64,
             ),
             "source_grasp_keys": (
                 grasp_group["source_grasp_key"].asstr()[:]
@@ -284,6 +321,33 @@ def read_scene_pool(
                 grasp_group["source_object_key"].asstr()[:]
             ),
         }
+
+    count = len(result["ids"])
+
+    for name in (
+        "object_indices",
+        "scores",
+        "categories",
+        "transforms_world",
+        "source_grasp_keys",
+        "source_object_keys",
+    ):
+        if len(result[name]) != count:
+            raise ValueError(
+                f"Griff-Dataset {name} hat eine andere Länge "
+                "als der Griffpool."
+            )
+
+    if not np.array_equal(
+        result["ids"],
+        np.arange(count, dtype=np.int64),
+    ):
+        raise ValueError(
+            "Griff-IDs entsprechen nicht den Pool-Indizes. "
+            "Dieses HDF5 wird vom Viewer nicht unterstützt."
+        )
+
+    return result
 
 
 @st.cache_data(show_spinner=False, max_entries=32)
@@ -295,21 +359,32 @@ def read_mesh(
     max_faces: int,
 ) -> dict:
     """
-    Reduziert die Darstellung auf ausgewählte Dreiecke und nur die
-    Vertices, die diese Dreiecke verwenden.
+    Reduziert nur die Anzahl der dargestellten Dreiecke.
 
-    Keine echte geometrische Vereinfachung; nur ein schneller
-    Darstellungsmodus. Die HDF5 bleibt unverändert.
+    Das ist keine echte geometrische Mesh-Vereinfachung.
+    Die HDF5-Datei bleibt unverändert.
     """
     del file_size, mtime_ns
 
     with h5py.File(path_text, "r") as h5:
         group = h5[group_path]
 
-        vertices = group["vertices"][:]
-        faces = group["faces"][:]
-        scale = group["scale"][:]
-        t_world_object = group["T_world_object"][:]
+        vertices = np.asarray(
+            group["vertices"][:],
+            dtype=np.float64,
+        )
+        faces = np.asarray(
+            group["faces"][:],
+            dtype=np.int64,
+        )
+        scale = np.asarray(
+            group["scale"][:],
+            dtype=np.float64,
+        )
+        t_world_object = np.asarray(
+            group["T_world_object"][:],
+            dtype=np.float64,
+        )
 
     original_faces = len(faces)
     original_vertices = len(vertices)
@@ -324,6 +399,11 @@ def read_mesh(
         faces = faces[selection]
 
     if faces.size:
+        if np.any(faces < 0) or np.any(faces >= len(vertices)):
+            raise ValueError(
+                f"Ungültige Mesh-Indizes in {group_path}"
+            )
+
         used_vertices, inverse = np.unique(
             faces.reshape(-1),
             return_inverse=True,
@@ -343,7 +423,7 @@ def read_mesh(
 
 
 # ---------------------------------------------------------------------
-# Segmentierung und Tiefenanzeige
+# Segmentierung und Bilder
 # ---------------------------------------------------------------------
 
 def segmentation_masks(
@@ -351,12 +431,16 @@ def segmentation_masks(
     labels: dict,
 ):
     masks = {}
+
     unmatched = np.ones(
         segmentation.shape[:2],
         dtype=bool,
     )
 
     for color_text, entry in labels.items():
+        if not isinstance(entry, dict):
+            continue
+
         class_name = str(
             entry.get("class", "UNKNOWN")
         ).strip()
@@ -404,7 +488,7 @@ def background_mask(
     shape,
 ) -> np.ndarray:
     """
-    Entfernt BACKGROUND und plane.
+    BACKGROUND und plane gelten als Hintergrund.
 
     UNLABELLED wird nicht automatisch entfernt.
     """
@@ -431,39 +515,112 @@ def colorize_depth(
     )
 
     image = (
-        matplotlib.colormaps[cmap_name](normalized)[:, :, :3] * 255
+        matplotlib.colormaps[cmap_name](normalized)[:, :, :3]
+        * 255
     ).astype(np.uint8)
 
     image[~valid] = 0
+
     return image
 
 
 def colorize_segmentation(
     masks: dict,
-    shape,
+    depth_m: np.ndarray,
 ):
-    image = np.zeros((*shape, 3), dtype=np.uint8)
+    """
+    Die Distanzstatistik verwendet gültige positive Z-Tiefen
+    pro Klasse, unabhängig vom gewählten Anzeige-Tiefenbereich.
+    """
+    image = np.zeros(
+        (*depth_m.shape, 3),
+        dtype=np.uint8,
+    )
+
     palette = matplotlib.colormaps["tab20"]
-    legend = []
+    rows = []
+    colors = []
 
     for index, name in enumerate(sorted(masks)):
         color = (
             np.asarray(palette(index % 20)[:3]) * 255
         ).astype(np.uint8)
 
-        image[masks[name]] = color
+        mask = masks[name]
+        image[mask] = color
 
-        legend.append(
-            {
-                "Klasse": name,
-                "Farbe RGB": str(
-                    tuple(int(value) for value in color)
-                ),
-                "Pixel": int(masks[name].sum()),
-            }
+        valid_depth = (
+            mask
+            & np.isfinite(depth_m)
+            & (depth_m > 0)
+        )
+        values = depth_m[valid_depth]
+
+        if values.size:
+            mean_depth = float(np.mean(values))
+            std_depth = float(np.std(values, ddof=0))
+        else:
+            mean_depth = np.nan
+            std_depth = np.nan
+
+        color_hex = (
+            f"#{int(color[0]):02x}"
+            f"{int(color[1]):02x}"
+            f"{int(color[2]):02x}"
         )
 
-    return image, legend
+        rows.append(
+            {
+                "Farbe": " ",
+                "Klasse": name,
+                "Pixel": int(mask.sum()),
+                "Tiefe N": int(values.size),
+                "Mean Z [m]": mean_depth,
+                "Std Z [m]": std_depth,
+            }
+        )
+        colors.append(color_hex)
+
+    return image, rows, colors
+
+
+def segmentation_table_style(
+    rows: list[dict],
+    colors: list[str],
+):
+    """
+    Erstellt eine Pandas-Styler-Tabelle mit echten Farbfeldern.
+
+    Streamlit unterstützt für Styler grundlegende Zellfarben.
+    """
+    frame = pd.DataFrame(rows)
+
+    if frame.empty:
+        return frame
+
+    def style_color_column(column):
+        return [
+            (
+                f"background-color: {color}; "
+                "color: transparent;"
+            )
+            for color in colors
+        ]
+
+    return (
+        frame.style
+        .apply(
+            style_color_column,
+            subset=["Farbe"],
+        )
+        .format(
+            {
+                "Mean Z [m]": "{:.3f}",
+                "Std Z [m]": "{:.3f}",
+            },
+            na_rep="–",
+        )
+    )
 
 
 # ---------------------------------------------------------------------
@@ -514,7 +671,7 @@ def rgbd_camera_points(
 
     if len(xs) == 0:
         return (
-            np.empty((0, 3), dtype=np.float32),
+            np.empty((0, 3), dtype=np.float64),
             np.empty((0, 3), dtype=np.uint8),
         )
 
@@ -540,9 +697,6 @@ def rgbd_camera_points(
 
 
 def add_camera_axes(fig, length: float):
-    """
-    Kameraursprung ist im Kameraframe immer (0, 0, 0).
-    """
     for endpoint, color, name in (
         ([length, 0, 0], "red", "Kamera X"),
         ([0, length, 0], "green", "Kamera Y"),
@@ -570,8 +724,6 @@ def add_mesh(
     color: str,
     opacity: float,
 ):
-    # Skalierung findet im lokalen Objektframe statt.
-    # Es wird kein zusätzlicher OBJ-Achsenflip angewendet.
     t_camera_object = (
         t_camera_world @ mesh["T_world_object"]
     )
@@ -605,10 +757,6 @@ def grasp_points(
     width_m: float,
     finger_length_m: float,
 ):
-    """
-    +Y: Öffnungsachse
-    +Z: Palm -> Fingerspitzen
-    """
     palm = t_camera_palm[:3, 3]
     opening = t_camera_palm[:3, 1]
     forward = t_camera_palm[:3, 2]
@@ -766,8 +914,39 @@ def add_camera_frustum(
 
 
 # ---------------------------------------------------------------------
-# Griffauswahl
+# Griffauswahl und Statistik
 # ---------------------------------------------------------------------
+
+def validate_frame_grasp_ids(pool: dict, frame: dict):
+    pool_size = len(pool["ids"])
+
+    for name in ("visible_good_ids", "visible_bad_ids"):
+        ids = frame[name]
+
+        if np.any(ids < 0) or np.any(ids >= pool_size):
+            raise ValueError(
+                f"{name} enthält ungültige Griff-IDs."
+            )
+
+        if len(np.unique(ids)) != len(ids):
+            raise ValueError(
+                f"{name} enthält doppelte Griff-IDs."
+            )
+
+    if len(frame["visible_good_ids"]) and np.any(
+        pool["categories"][frame["visible_good_ids"]] != 1
+    ):
+        raise ValueError(
+            "visible_good_ids enthält einen nicht-guten Griff."
+        )
+
+    if len(frame["visible_bad_ids"]) and np.any(
+        pool["categories"][frame["visible_bad_ids"]] != 0
+    ):
+        raise ValueError(
+            "visible_bad_ids enthält einen nicht-schlechten Griff."
+        )
+
 
 def select_grasps(
     pool: dict,
@@ -786,17 +965,6 @@ def select_grasps(
     scores = pool["scores"]
     object_indices = pool["object_indices"]
 
-    expected_ids = np.arange(
-        len(pool["ids"]),
-        dtype=pool["ids"].dtype,
-    )
-
-    if not np.array_equal(pool["ids"], expected_ids):
-        raise ValueError(
-            "Griff-IDs entsprechen nicht den Pool-Indizes. "
-            "Dieses Schema wird vom Viewer nicht unterstützt."
-        )
-
     if visible_only:
         parts = []
 
@@ -811,7 +979,6 @@ def select_grasps(
             if parts
             else np.empty(0, dtype=np.int64)
         )
-
     else:
         mask = np.zeros(len(categories), dtype=bool)
 
@@ -825,11 +992,6 @@ def select_grasps(
 
     if len(candidates) == 0:
         return candidates
-
-    if np.any(candidates < 0) or np.any(candidates >= len(categories)):
-        raise ValueError(
-            "Sichtbarkeitsliste enthält eine ungültige Griff-ID."
-        )
 
     candidates = candidates[
         np.argsort(-scores[candidates], kind="stable")
@@ -861,6 +1023,72 @@ def select_grasps(
         counts[object_index] = count + 1
 
     return np.asarray(selected, dtype=np.int64)
+
+
+def object_grasp_statistics(
+    pool: dict,
+    frame: dict,
+):
+    """
+    Zeigt alle Objekte unabhängig vom Viewer-Filter.
+
+    Idx = historischer Dev-Objekt-Key.
+    """
+    object_indices = pool["object_indices"]
+    categories = pool["categories"]
+
+    visible_good_ids = frame["visible_good_ids"]
+    visible_bad_ids = frame["visible_bad_ids"]
+
+    visible_objects = {
+        int(value)
+        for value in frame["visible_object_indices"]
+    }
+
+    rows = []
+
+    for obj in pool["objects"]:
+        object_index = obj["index"]
+        belongs = object_indices == object_index
+
+        good_total = int(
+            np.count_nonzero(
+                belongs & (categories == 1)
+            )
+        )
+        bad_total = int(
+            np.count_nonzero(
+                belongs & (categories == 0)
+            )
+        )
+
+        good_visible = int(
+            np.count_nonzero(
+                object_indices[visible_good_ids] == object_index
+            )
+        )
+        bad_visible = int(
+            np.count_nonzero(
+                object_indices[visible_bad_ids] == object_index
+            )
+        )
+
+        rows.append(
+            {
+                "Idx": obj["loader_key"],
+                "YAML": obj["yaml_key"],
+                "Asset": obj["asset_id"],
+                "Sichtbar": (
+                    "👁" if object_index in visible_objects else "—"
+                ),
+                "✓ Gesamt": good_total,
+                "✗ Gesamt": bad_total,
+                "✓ Sichtbar": good_visible,
+                "✗ Sichtbar": bad_visible,
+            }
+        )
+
+    return rows
 
 
 # ---------------------------------------------------------------------
@@ -910,13 +1138,10 @@ with st.sidebar:
         "Nur sichtbare Objekte",
         value=True,
     )
-
-    # Gewünschter neuer Standard.
     show_table = st.checkbox(
         "Tisch",
         value=False,
     )
-
     show_camera_axes = st.checkbox(
         "Kamera-Koordinatenachsen",
         value=True,
@@ -933,7 +1158,8 @@ with st.sidebar:
         value=3000,
         step=500,
         help=(
-            "Nur Anzeige: HDF5-Daten werden nicht verändert."
+            "Nur für die Anzeige. "
+            "Die HDF5-Meshes werden nicht verändert."
         ),
     )
 
@@ -1012,21 +1238,6 @@ with st.sidebar:
         ],
     )
 
-    st.header("Wiedergabe")
-
-    play = st.checkbox(
-        "Play",
-        value=False,
-    )
-
-    interval_s = st.number_input(
-        "Intervall [s]",
-        min_value=0.5,
-        max_value=30.0,
-        value=2.0,
-        step=0.5,
-    )
-
 
 if max_depth <= min_depth:
     st.error(
@@ -1054,556 +1265,632 @@ except Exception as exc:
     st.stop()
 
 
+# ---------------------------------------------------------------------
+# Frame-Navigation
+# ---------------------------------------------------------------------
+
 scene_key = str(scene_path)
+frames = scene["frames"]
 
 if st.session_state.get("camera_scene_key") != scene_key:
     st.session_state["camera_scene_key"] = scene_key
-    st.session_state["camera_frame_index"] = 0
-    st.session_state["camera_next_tick"] = (
-        time.monotonic() + interval_s
+    st.session_state["camera_frame_position"] = 0
+    st.session_state["camera_frame_dropdown"] = frames[0]
+    st.session_state["camera_frame_number"] = frame_sort_key(
+        frames[0]
+    )
+    st.session_state.pop("camera_frame_error", None)
+
+
+def set_frame_position(position: int):
+    position = max(
+        0,
+        min(position, len(frames) - 1),
+    )
+
+    st.session_state["camera_frame_position"] = position
+    st.session_state["camera_frame_dropdown"] = frames[position]
+    st.session_state["camera_frame_number"] = frame_sort_key(
+        frames[position]
     )
 
 
-@st.fragment(run_every=f"{interval_s}s" if play else None)
-def render_frame():
-    frame_count = len(scene["frames"])
-    now = time.monotonic()
+def previous_frame():
+    current = st.session_state["camera_frame_position"]
 
-    if play and now >= st.session_state.get(
-        "camera_next_tick",
-        now + interval_s,
-    ):
-        st.session_state["camera_frame_index"] = (
-            st.session_state["camera_frame_index"] + 1
-        ) % frame_count
+    set_frame_position(
+        (current - 1) % len(frames)
+    )
+    st.session_state.pop("camera_frame_error", None)
 
-        st.session_state["camera_next_tick"] = (
-            now + interval_s
-        )
 
-    previous, following, info = st.columns([1, 1, 5])
+def next_frame():
+    current = st.session_state["camera_frame_position"]
 
-    if previous.button("◀ Previous"):
-        st.session_state["camera_frame_index"] = (
-            st.session_state["camera_frame_index"] - 1
-        ) % frame_count
+    set_frame_position(
+        (current + 1) % len(frames)
+    )
+    st.session_state.pop("camera_frame_error", None)
 
-        st.session_state["camera_next_tick"] = (
-            time.monotonic() + interval_s
-        )
 
-    if following.button("Next ▶"):
-        st.session_state["camera_frame_index"] = (
-            st.session_state["camera_frame_index"] + 1
-        ) % frame_count
+def dropdown_changed():
+    selected = st.session_state["camera_frame_dropdown"]
 
-        st.session_state["camera_next_tick"] = (
-            time.monotonic() + interval_s
-        )
+    set_frame_position(frames.index(selected))
+    st.session_state.pop("camera_frame_error", None)
 
-    position = st.session_state["camera_frame_index"]
-    frame_name = scene["frames"][position]
 
-    info.write(
-        f"**{scene_path.parent.name} / {frame_name}** "
-        f"– Frame {position + 1} von {frame_count}"
+def jump_to_frame_number():
+    requested = int(
+        st.session_state["camera_frame_number"]
     )
 
-    try:
-        frame = read_frame(
-            str(scene_path),
-            stat.st_size,
-            stat.st_mtime_ns,
-            frame_name,
+    matching = [
+        index
+        for index, name in enumerate(frames)
+        if frame_sort_key(name) == requested
+    ]
+
+    if matching:
+        set_frame_position(matching[0])
+        st.session_state.pop("camera_frame_error", None)
+    else:
+        st.session_state["camera_frame_error"] = (
+            f"Frame-ID {requested} existiert in dieser Szene nicht."
         )
 
-        selected_ids = select_grasps(
-            pool,
-            frame,
-            show_good=show_good,
-            show_bad=show_bad,
-            visible_only=visible_only,
-            only_visible_objects=only_visible_objects,
-            max_grasps_per_object=max_grasps,
+
+nav_prev, nav_next, nav_select, nav_number, nav_go = st.columns(
+    [1, 1, 3, 2, 1]
+)
+
+with nav_prev:
+    st.button(
+        "◀ Previous",
+        on_click=previous_frame,
+        use_container_width=True,
+    )
+
+with nav_next:
+    st.button(
+        "Next ▶",
+        on_click=next_frame,
+        use_container_width=True,
+    )
+
+with nav_select:
+    st.selectbox(
+        "Frame auswählen",
+        frames,
+        key="camera_frame_dropdown",
+        on_change=dropdown_changed,
+    )
+
+with nav_number:
+    st.number_input(
+        "Frame-ID eingeben",
+        min_value=0,
+        step=1,
+        key="camera_frame_number",
+        help=(
+            "Die Nummer aus frame_<Nummer>, nicht die Position "
+            "in der sortierten Liste."
+        ),
+    )
+
+with nav_go:
+    st.button(
+        "Gehe zu",
+        on_click=jump_to_frame_number,
+        use_container_width=True,
+    )
+
+if st.session_state.get("camera_frame_error"):
+    st.warning(st.session_state["camera_frame_error"])
+
+position = st.session_state["camera_frame_position"]
+frame_name = frames[position]
+
+st.caption(
+    f"{scene_path.parent.name} / {frame_name} "
+    f"– Position {position + 1} von {len(frames)}"
+)
+
+
+# ---------------------------------------------------------------------
+# Frame laden und darstellen
+# ---------------------------------------------------------------------
+
+try:
+    frame = read_frame(
+        str(scene_path),
+        stat.st_size,
+        stat.st_mtime_ns,
+        frame_name,
+    )
+
+    validate_frame_grasp_ids(pool, frame)
+
+    selected_ids = select_grasps(
+        pool,
+        frame,
+        show_good=show_good,
+        show_bad=show_bad,
+        visible_only=visible_only,
+        only_visible_objects=only_visible_objects,
+        max_grasps_per_object=max_grasps,
+    )
+
+    statistics = object_grasp_statistics(
+        pool,
+        frame,
+    )
+
+    masks, unmatched = segmentation_masks(
+        frame["segmentation"],
+        frame["labels"],
+    )
+
+    depth = frame["depth_m"]
+
+    valid_display_depth = (
+        np.isfinite(depth)
+        & (depth > 0)
+        & (depth >= min_depth)
+        & (depth <= max_depth)
+    )
+
+    if remove_background:
+        valid_display_depth &= ~background_mask(
+            masks,
+            depth.shape,
         )
 
-        masks, unmatched = segmentation_masks(
-            frame["segmentation"],
-            frame["labels"],
+    figure = go.Figure()
+    t_camera_world = frame["T_camera_world"]
+
+    if show_cloud:
+        points, colors = rgbd_camera_points(
+            depth,
+            frame["rgb"],
+            frame["intrinsics"],
+            valid_display_depth,
+            max_points,
         )
 
-        depth = frame["depth_m"]
+        if len(points):
+            color_strings = [
+                f"rgb({int(r)},{int(g)},{int(b)})"
+                for r, g, b in colors
+            ]
 
-        valid = (
-            np.isfinite(depth)
-            & (depth > 0)
-            & (depth >= min_depth)
-            & (depth <= max_depth)
-        )
-
-        if remove_background:
-            valid &= ~background_mask(
-                masks,
-                depth.shape,
-            )
-
-        figure = go.Figure()
-        t_camera_world = frame["T_camera_world"]
-
-        if show_cloud:
-            points, colors = rgbd_camera_points(
-                depth,
-                frame["rgb"],
-                frame["intrinsics"],
-                valid,
-                max_points,
-            )
-
-            if len(points):
-                color_strings = [
-                    f"rgb({int(r)},{int(g)},{int(b)})"
-                    for r, g, b in colors
-                ]
-
-                figure.add_trace(
-                    go.Scatter3d(
-                        x=points[:, 0],
-                        y=points[:, 1],
-                        z=points[:, 2],
-                        mode="markers",
-                        marker={
-                            "size": 2,
-                            "color": color_strings,
-                        },
-                        name="RGB-D",
-                        hoverinfo="skip",
-                    )
+            figure.add_trace(
+                go.Scatter3d(
+                    x=points[:, 0],
+                    y=points[:, 1],
+                    z=points[:, 2],
+                    mode="markers",
+                    marker={
+                        "size": 2,
+                        "color": color_strings,
+                    },
+                    name="RGB-D",
+                    hoverinfo="skip",
                 )
-
-        if show_camera_axes:
-            add_camera_axes(
-                figure,
-                length=0.05,
             )
 
-        if show_camera_frustum:
-            add_camera_frustum(
-                figure,
-                frame["intrinsics"],
-                depth.shape,
-                length=0.15,
-            )
+    if show_camera_axes:
+        add_camera_axes(
+            figure,
+            length=0.05,
+        )
 
-        visible_objects = {
-            int(value)
-            for value in frame["visible_object_indices"]
-        }
+    if show_camera_frustum:
+        add_camera_frustum(
+            figure,
+            frame["intrinsics"],
+            depth.shape,
+            length=0.15,
+        )
 
-        displayed_objects = []
-        displayed_faces = 0
+    visible_objects = {
+        int(value)
+        for value in frame["visible_object_indices"]
+    }
 
-        palette = [
-            "orange",
-            "cornflowerblue",
-            "orchid",
-            "mediumseagreen",
-            "salmon",
-            "goldenrod",
-        ]
+    displayed_objects = []
+    displayed_faces = 0
 
-        if show_meshes:
-            for item in pool["objects"]:
-                object_index = item["index"]
+    palette = [
+        "orange",
+        "cornflowerblue",
+        "orchid",
+        "mediumseagreen",
+        "salmon",
+        "goldenrod",
+    ]
 
-                if (
-                    only_visible_objects
-                    and object_index not in visible_objects
-                ):
-                    continue
+    if show_meshes:
+        for item in pool["objects"]:
+            object_index = item["index"]
 
-                mesh = read_mesh(
-                    str(scene_path),
-                    stat.st_size,
-                    stat.st_mtime_ns,
-                    f"scene/objects/{object_index}",
-                    max_faces,
-                )
+            if (
+                only_visible_objects
+                and object_index not in visible_objects
+            ):
+                continue
 
-                add_mesh(
-                    figure,
-                    mesh,
-                    t_camera_world,
-                    (
-                        f'{item["yaml_key"]} / '
-                        f'{item["asset_id"]}'
-                    ),
-                    palette[object_index % len(palette)],
-                    opacity=0.7,
-                )
-
-                displayed_objects.append(object_index)
-                displayed_faces += len(mesh["faces"])
-
-        if show_table and pool["has_table"]:
-            table = read_mesh(
+            mesh = read_mesh(
                 str(scene_path),
                 stat.st_size,
                 stat.st_mtime_ns,
-                "scene/table",
+                f"scene/objects/{object_index}",
                 max_faces,
             )
 
             add_mesh(
                 figure,
-                table,
+                mesh,
                 t_camera_world,
-                "Tisch",
-                "saddlebrown",
-                opacity=0.4,
+                (
+                    f'{item["yaml_key"]} / '
+                    f'{item["asset_id"]}'
+                ),
+                palette[object_index % len(palette)],
+                opacity=0.7,
             )
 
-            displayed_faces += len(table["faces"])
+            displayed_objects.append(object_index)
+            displayed_faces += len(mesh["faces"])
 
-        rgb_overlay = Image.fromarray(frame["rgb"].copy())
-        rgb_draw = ImageDraw.Draw(rgb_overlay)
-
-        shown_per_object = {}
-        projected_centers_in_image = 0
-
-        for grasp_id in selected_ids:
-            object_index = int(
-                pool["object_indices"][grasp_id]
-            )
-
-            t_camera_palm = (
-                t_camera_world
-                @ pool["transforms_world"][grasp_id]
-            )
-
-            category = int(pool["categories"][grasp_id])
-
-            if category == 1:
-                color_3d = "lime"
-                color_rgb = (0, 255, 0)
-            else:
-                color_3d = "red"
-                color_rgb = (255, 0, 0)
-
-            score = float(pool["scores"][grasp_id])
-            grasp_key = pool["source_grasp_keys"][grasp_id]
-            source_object = pool["source_object_keys"][grasp_id]
-
-            label = (
-                f"Pool-ID {grasp_id}; "
-                f"Objekt-Key {source_object}; "
-                f"Griff-Key {grasp_key}; "
-                f"Score {score:.3f}"
-            )
-
-            add_grasp_3d(
-                figure,
-                t_camera_palm,
-                grasp_width,
-                scene["finger_length"],
-                color_3d,
-                label,
-            )
-
-            projected = project_point(
-                t_camera_palm[:3, 3],
-                frame["intrinsics"],
-            )
-
-            if projected is not None:
-                u, v = projected
-                height, width = depth.shape
-
-                if 0 <= u < width and 0 <= v < height:
-                    projected_centers_in_image += 1
-
-            if show_rgb_grasps:
-                draw_grasp_rgb(
-                    rgb_draw,
-                    t_camera_palm,
-                    frame["intrinsics"],
-                    grasp_width,
-                    scene["finger_length"],
-                    color_rgb,
-                )
-
-            shown_per_object[object_index] = (
-                shown_per_object.get(object_index, 0) + 1
-            )
-
-        figure.update_layout(
-            height=750,
-            margin={
-                "l": 0,
-                "r": 0,
-                "t": 0,
-                "b": 0,
-            },
-            scene={
-                "aspectmode": "data",
-                "xaxis_title": "Kamera X rechts [m]",
-                "yaxis_title": "Kamera Y unten [m]",
-                "zaxis_title": "Kamera Z vorwärts [m]",
-                "camera": {
-                    # Plotly-Kamera vor der dargestellten Szene;
-                    # Blickrichtung entlang +Z.
-                    "eye": {"x": 0, "y": 0, "z": -2.5},
-                    "center": {"x": 0, "y": 0, "z": 0},
-                    # OpenCV +Y zeigt nach unten.
-                    "up": {"x": 0, "y": -1, "z": 0},
-                    "projection": {"type": "perspective"},
-                },
-            },
-            uirevision=scene_key,
+    if show_table and pool["has_table"]:
+        table = read_mesh(
+            str(scene_path),
+            stat.st_size,
+            stat.st_mtime_ns,
+            "scene/table",
+            max_faces,
         )
 
-        left, right = st.columns([3, 2])
+        add_mesh(
+            figure,
+            table,
+            t_camera_world,
+            "Tisch",
+            "saddlebrown",
+            opacity=0.4,
+        )
 
-        with left:
-            st.plotly_chart(
-                figure,
-                use_container_width=True,
-                key="camera_frame_plot",
+        displayed_faces += len(table["faces"])
+
+    rgb_overlay = Image.fromarray(frame["rgb"].copy())
+    rgb_draw = ImageDraw.Draw(rgb_overlay)
+
+    projected_centers_in_image = 0
+
+    for grasp_id in selected_ids:
+        t_camera_palm = (
+            t_camera_world
+            @ pool["transforms_world"][grasp_id]
+        )
+
+        category = int(pool["categories"][grasp_id])
+
+        if category == 1:
+            color_3d = "lime"
+            color_rgb = (0, 255, 0)
+        else:
+            color_3d = "red"
+            color_rgb = (255, 0, 0)
+
+        score = float(pool["scores"][grasp_id])
+        grasp_key = pool["source_grasp_keys"][grasp_id]
+        source_object = pool["source_object_keys"][grasp_id]
+
+        label = (
+            f"Pool-ID {grasp_id}; "
+            f"Objekt-Key {source_object}; "
+            f"Griff-Key {grasp_key}; "
+            f"Score {score:.3f}"
+        )
+
+        add_grasp_3d(
+            figure,
+            t_camera_palm,
+            grasp_width,
+            scene["finger_length"],
+            color_3d,
+            label,
+        )
+
+        projected = project_point(
+            t_camera_palm[:3, 3],
+            frame["intrinsics"],
+        )
+
+        if projected is not None:
+            u, v = projected
+            height, width = depth.shape
+
+            if 0 <= u < width and 0 <= v < height:
+                projected_centers_in_image += 1
+
+        if show_rgb_grasps:
+            draw_grasp_rgb(
+                rgb_draw,
+                t_camera_palm,
+                frame["intrinsics"],
+                grasp_width,
+                scene["finger_length"],
+                color_rgb,
             )
 
-            st.caption(
-                "Referenz: OpenCV-Kameraframe. "
-                "Kameraursprung = (0, 0, 0). "
-                "Grün = gut, Rot = schlecht."
-            )
-
-            st.subheader("Griffstatistik pro Objekt")
-
-            visible_good_ids = np.asarray(
-                frame["visible_good_ids"],
-                dtype=np.int64,
-            )
-            visible_bad_ids = np.asarray(
-                frame["visible_bad_ids"],
-                dtype=np.int64,
-            )
-
-            object_indices = pool["object_indices"]
-            categories = pool["categories"]
-
-            # Sicherheitsprüfung: Die Listen enthalten Pool-Indizes.
-            pool_size = len(object_indices)
-
-            for list_name, ids in (
-                ("visible_good_ids", visible_good_ids),
-                ("visible_bad_ids", visible_bad_ids),
-                ("selected_ids", selected_ids),
-            ):
-                if np.any(ids < 0) or np.any(ids >= pool_size):
-                    raise ValueError(
-                        f"{list_name} enthält ungültige Griff-IDs."
-                    )
-
-            statistics = []
-
-            for obj in pool["objects"]:
-                object_index = obj["index"]
-                belongs_to_object = object_indices == object_index
-
-                good_total = int(
-                    np.count_nonzero(
-                        belongs_to_object & (categories == 1)
-                    )
-                )
-                bad_total = int(
-                    np.count_nonzero(
-                        belongs_to_object & (categories == 0)
-                    )
-                )
-                invalid_total = int(
-                    np.count_nonzero(
-                        belongs_to_object & (categories < 0)
-                    )
-                )
-
-                good_visible = int(
-                    np.count_nonzero(
-                        object_indices[visible_good_ids]
-                        == object_index
-                    )
-                )
-                bad_visible = int(
-                    np.count_nonzero(
-                        object_indices[visible_bad_ids]
-                        == object_index
-                    )
-                )
-
-                selected_for_object = selected_ids[
-                    object_indices[selected_ids] == object_index
-                ]
-
-                good_shown = int(
-                    np.count_nonzero(
-                        categories[selected_for_object] == 1
-                    )
-                )
-                bad_shown = int(
-                    np.count_nonzero(
-                        categories[selected_for_object] == 0
-                    )
-                )
-
-                statistics.append(
-                    {
-                        "Objekt": obj["yaml_key"],
-                        "Asset-ID": obj["asset_id"],
-                        "Dev-Objekt-Key": obj["loader_key"],
-                        "Im Frame sichtbar": (
-                            "Ja"
-                            if object_index in visible_objects
-                            else "Nein"
-                        ),
-                        "Good gesamt": good_total,
-                        "Bad gesamt": bad_total,
-                        "Score ungültig": invalid_total,
-                        "Good sichtbar": good_visible,
-                        "Bad sichtbar": bad_visible,
-                        "Good angezeigt": good_shown,
-                        "Bad angezeigt": bad_shown,
-                    }
-                )
-
-            st.dataframe(
-                statistics,
-                hide_index=True,
-                use_container_width=True,
-                column_config={
-                    "Objekt": st.column_config.TextColumn(
-                        "YAML-Objekt",
-                        help="Objekt-Key aus scene.yaml.",
-                    ),
-                    "Asset-ID": st.column_config.TextColumn(
-                        "Asset-ID",
-                        help="ID des zugeordneten Objekt-Assets.",
-                    ),
-                    "Dev-Objekt-Key": st.column_config.TextColumn(
-                        "Dev-Key",
-                        help=(
-                            "Historischer Objekt-Key aus dataset.json."
-                        ),
-                    ),
-                    "Im Frame sichtbar": st.column_config.TextColumn(
-                        "Objekt sichtbar",
-                        help=(
-                            "Beim Konvertieren anhand der "
-                            "Segmentierung berechnet."
-                        ),
-                    ),
+    figure.update_layout(
+        height=750,
+        margin={
+            "l": 0,
+            "r": 0,
+            "t": 0,
+            "b": 0,
+        },
+        scene={
+            "aspectmode": "data",
+            "xaxis_title": "Kamera X rechts [m]",
+            "yaxis_title": "Kamera Y unten [m]",
+            "zaxis_title": "Kamera Z vorwärts [m]",
+            "camera": {
+                "eye": {"x": 0, "y": 0, "z": -2.5},
+                "center": {"x": 0, "y": 0, "z": 0},
+                "up": {"x": 0, "y": -1, "z": 0},
+                "projection": {
+                    "type": "perspective",
                 },
-            )
+            },
+        },
+        uirevision=scene_key,
+    )
 
-            st.caption(
-                f"Insgesamt angezeigt: {len(selected_ids)} Griffe. "
-                "‚Sichtbar‘ bezeichnet die beim Konvertieren "
-                "gespeicherten Sichtbarkeitslisten; ‚angezeigt‘ "
-                "berücksichtigt die aktuellen Viewer-Filter und "
-                "das Limit pro Objekt."
-            )
+    # -------------------------------------------------------------
+    # Oben: Griffstatistik links, 3D-Plot rechts
+    # -------------------------------------------------------------
+    stats_column, plot_column = st.columns([3, 5])
 
-            with st.expander("Frame-Diagnose"):
-                st.write(
-                    "Sichtbare Objekt-Indizes:",
-                    sorted(visible_objects),
-                )
-                st.write(
-                    "Dargestellte Objekt-Meshes:",
-                    displayed_objects,
-                )
-                st.write(
-                    "Dargestellte Mesh-Dreiecke:",
-                    displayed_faces,
-                )
-                st.write(
-                    "Gespeicherte sichtbare gute Griffe:",
-                    len(frame["visible_good_ids"]),
-                )
-                st.write(
-                    "Gespeicherte sichtbare schlechte Griffe:",
-                    len(frame["visible_bad_ids"]),
-                )
-                st.write(
-                    "Ausgewählte Palm-Ursprünge im Bild:",
-                    projected_centers_in_image,
-                )
-                st.write(
-                    "Intrinsics [cx, cy, fx, fy]:",
-                    frame["intrinsics"].tolist(),
-                )
-                st.write(
-                    "Nicht zugeordnete Segmentierungspixel:",
-                    int(unmatched.sum()),
-                )
+    with stats_column:
+        st.subheader("Griffe pro Objekt")
 
-                st.caption(
-                    "Sichtbarkeit beim Konvertieren: "
-                    f"Margin {scene['visibility_margin']:.3f} m, "
-                    f"Patch-Halbreite {scene['visibility_patch']}, "
-                    f"mindestens {scene['min_visible_pixels']} "
-                    "sichtbare Objektpixel."
-                )
-
-        with right:
-            st.subheader(
-                "RGB mit Griffprojektion"
-                if show_rgb_grasps
-                else "RGB"
-            )
-
-            st.image(
-                np.asarray(rgb_overlay),
-                use_container_width=True,
-            )
-
-            st.subheader("Tiefe")
-
-            st.image(
-                colorize_depth(
-                    depth,
-                    valid,
-                    min_depth,
-                    max_depth,
-                    cmap_name,
+        st.dataframe(
+            pd.DataFrame(statistics),
+            hide_index=True,
+            use_container_width=True,
+            height=520,
+            column_config={
+                "Idx": st.column_config.TextColumn(
+                    "Idx",
+                    help=(
+                        "Historischer Dev-Objekt-Key "
+                        "aus dataset.json."
+                    ),
+                    width="small",
                 ),
-                use_container_width=True,
+                "YAML": st.column_config.TextColumn(
+                    "YAML",
+                    help="Objekt-Key aus scene.yaml.",
+                    width="small",
+                ),
+                "Asset": st.column_config.TextColumn(
+                    "Asset",
+                    help="ID des zugeordneten Objekt-Assets.",
+                    width="small",
+                ),
+                "Sichtbar": st.column_config.TextColumn(
+                    "👁",
+                    help=(
+                        "👁: Objekt laut gespeicherter "
+                        "Sichtbarkeitsliste sichtbar; "
+                        "—: nicht sichtbar."
+                    ),
+                    width="small",
+                ),
+                "✓ Gesamt": st.column_config.NumberColumn(
+                    "✓ Alle",
+                    help="Alle guten Griffe dieses Objekts.",
+                    width="small",
+                ),
+                "✗ Gesamt": st.column_config.NumberColumn(
+                    "✗ Alle",
+                    help="Alle schlechten Griffe dieses Objekts.",
+                    width="small",
+                ),
+                "✓ Sichtbar": st.column_config.NumberColumn(
+                    "✓ 👁",
+                    help=(
+                        "Gute Griffe, die für diesen Frame "
+                        "als sichtbar gespeichert wurden."
+                    ),
+                    width="small",
+                ),
+                "✗ Sichtbar": st.column_config.NumberColumn(
+                    "✗ 👁",
+                    help=(
+                        "Schlechte Griffe, die für diesen Frame "
+                        "als sichtbar gespeichert wurden."
+                    ),
+                    width="small",
+                ),
+            },
+        )
+
+        st.caption(
+            "👁 = Objekt sichtbar · — = Objekt nicht sichtbar · "
+            "✓ = Good · ✗ = Bad · "
+            "Alle = Szenenpool · 👁 = gespeicherte "
+            "Frame-Sichtbarkeit."
+        )
+
+        st.write(
+            f"**Aktuell angezeigte Griffe:** {len(selected_ids)}"
+        )
+
+        with st.expander("Frame-Diagnose"):
+            st.write(
+                "Sichtbare HDF5-Objektindizes:",
+                sorted(visible_objects),
+            )
+            st.write(
+                "Dargestellte Objekt-Meshes:",
+                displayed_objects,
+            )
+            st.write(
+                "Dargestellte Mesh-Dreiecke:",
+                displayed_faces,
+            )
+            st.write(
+                "Gespeicherte sichtbare gute Griffe:",
+                len(frame["visible_good_ids"]),
+            )
+            st.write(
+                "Gespeicherte sichtbare schlechte Griffe:",
+                len(frame["visible_bad_ids"]),
+            )
+            st.write(
+                "Ausgewählte Palm-Ursprünge im Bild:",
+                projected_centers_in_image,
+            )
+            st.write(
+                "Intrinsics [cx, cy, fx, fy]:",
+                frame["intrinsics"].tolist(),
+            )
+            st.write(
+                "Nicht zugeordnete Segmentierungspixel:",
+                int(unmatched.sum()),
             )
 
             st.caption(
-                f"Rohformat: {frame['depth_dtype']}; "
-                f"Maßstab: {scene['depth_scale']:.8f} m/Einheit. "
-                "Schwarz: ungültig, außerhalb des gewählten "
-                "Tiefenbereichs oder ausgeblendeter Hintergrund."
+                "Sichtbarkeit beim Konvertieren: "
+                f"Margin {scene['visibility_margin']:.3f} m, "
+                f"Patch-Halbreite {scene['visibility_patch']}, "
+                f"mindestens {scene['min_visible_pixels']} "
+                "sichtbare Objektpixel."
             )
 
-            st.subheader("Segmentierung")
+    with plot_column:
+        st.plotly_chart(
+            figure,
+            use_container_width=True,
+            key="camera_frame_plot",
+        )
 
-            seg_image, legend = colorize_segmentation(
+        st.caption(
+            "Referenz: OpenCV-Kameraframe. "
+            "Kameraursprung = (0, 0, 0). "
+            "Grün = gut, Rot = schlecht."
+        )
+
+    # -------------------------------------------------------------
+    # Unten: RGB, Tiefe und Segmentierung nebeneinander
+    # -------------------------------------------------------------
+    st.divider()
+
+    rgb_column, depth_column, segmentation_column = st.columns(3)
+
+    with rgb_column:
+        st.subheader(
+            "RGB mit Griffen"
+            if show_rgb_grasps
+            else "RGB"
+        )
+
+        st.image(
+            np.asarray(rgb_overlay),
+            use_container_width=True,
+        )
+
+    with depth_column:
+        st.subheader("Tiefe")
+
+        st.image(
+            colorize_depth(
+                depth,
+                valid_display_depth,
+                min_depth,
+                max_depth,
+                cmap_name,
+            ),
+            use_container_width=True,
+        )
+
+        st.caption(
+            f"Rohformat: {frame['depth_dtype']}; "
+            f"Maßstab: {scene['depth_scale']:.8f} m/Einheit. "
+            "Schwarz: ungültig, außerhalb des Anzeigebereichs "
+            "oder ausgeblendeter Hintergrund."
+        )
+
+    with segmentation_column:
+        st.subheader("Segmentierung")
+
+        seg_image, legend_rows, legend_colors = (
+            colorize_segmentation(
                 masks,
-                depth.shape,
+                depth,
             )
+        )
 
-            st.image(
-                seg_image,
-                use_container_width=True,
-            )
+        st.image(
+            seg_image,
+            use_container_width=True,
+        )
 
-            st.dataframe(
-                legend,
-                hide_index=True,
-                use_container_width=True,
-            )
+        st.dataframe(
+            segmentation_table_style(
+                legend_rows,
+                legend_colors,
+            ),
+            hide_index=True,
+            use_container_width=True,
+            column_config={
+                "Farbe": st.column_config.TextColumn(
+                    "Farbe",
+                    help=(
+                        "Farbe der Klasse im Segmentierungsbild."
+                    ),
+                    width="small",
+                ),
+                "Klasse": st.column_config.TextColumn(
+                    "Klasse",
+                    width="medium",
+                ),
+                "Pixel": st.column_config.NumberColumn(
+                    "Pixel",
+                    width="small",
+                ),
+                "Tiefe N": st.column_config.NumberColumn(
+                    "Tiefe N",
+                    help=(
+                        "Anzahl gültiger positiver Tiefenpixel "
+                        "dieser Klasse."
+                    ),
+                    width="small",
+                ),
+                "Mean Z [m]": st.column_config.NumberColumn(
+                    "Mean Z [m]",
+                    format="%.3f",
+                    width="small",
+                ),
+                "Std Z [m]": st.column_config.NumberColumn(
+                    "Std Z [m]",
+                    format="%.3f",
+                    width="small",
+                ),
+            },
+        )
 
-    except Exception as exc:
-        st.error(f"Frame konnte nicht dargestellt werden: {exc}")
+        st.caption(
+            "Mean Z und Std Z verwenden alle gültigen positiven "
+            "Tiefenwerte der Klasse, unabhängig vom gewählten "
+            "Anzeige-Tiefenbereich. Std ist die "
+            "Populationsstandardabweichung."
+        )
 
-
-render_frame()
+except Exception as exc:
+    st.error(f"Frame konnte nicht dargestellt werden: {exc}")

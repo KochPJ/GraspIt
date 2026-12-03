@@ -9,8 +9,23 @@ PORT="${PORT:-5900}"
 
 REPO_DIR="$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)"
 
+if ! command -v docker >/dev/null 2>&1; then
+    echo "[ERROR] Docker wurde nicht gefunden." >&2
+    exit 1
+fi
+
 if [ ! -d "$DATASET_DIR" ]; then
     echo "[ERROR] Dataset nicht gefunden: $DATASET_DIR" >&2
+    exit 1
+fi
+
+if [ ! -f "$REPO_DIR/scripts/analysis_web.py" ]; then
+    echo "[ERROR] scripts/analysis_web.py fehlt." >&2
+    exit 1
+fi
+
+if [ ! -f "$REPO_DIR/scripts/analyze_dataset.py" ]; then
+    echo "[ERROR] scripts/analyze_dataset.py fehlt." >&2
     exit 1
 fi
 
@@ -25,7 +40,8 @@ case "$DATASET_REAL$REPO_REAL" in
 esac
 
 echo "[INFO] Analyse-Webseite: http://$HOST_IP:$PORT"
-echo "[INFO] Dataset: $DATASET_REAL"
+echo "[INFO] Projekt: $REPO_REAL -> /workspace (read-only)"
+echo "[INFO] Dataset: $DATASET_REAL -> /data/dataset"
 echo "[INFO] Ausgabe: $DATASET_REAL/analysis"
 
 exec docker run --rm \
