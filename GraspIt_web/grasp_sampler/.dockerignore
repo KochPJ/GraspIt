@@ -1,0 +1,7 @@
+# Only what the Dockerfile copies. The data folders (assets/, scenes/, logs/, gripper/) are
+# mounted at run time, not baked in.
+*
+!requirements.txt
+!sampler/*.py
+!sampler/requirements.txt
+!api/*.py

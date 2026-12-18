@@ -1,0 +1,38 @@
+# Reproject a pixel in the CirLog image onto a horizontal work plane, and return the
+# hit point in a robot frame.
+#
+# Pixel coordinates are in the image AS PUBLISHED on /cirlog/image_raw/compressed --
+# i.e. after cirlog_node's max_width rescale, not the raw sensor resolution.
+# /cirlog/camera_info reports the matching width/height and the K rescaled to match,
+# so a caller that trusts the published image needs no scaling of its own.
+float64 u
+float64 v
+
+# Frame to express the returned point in. Empty -> the node's target_frame parameter
+# (default base_link, the ROS planning frame).
+#
+# Pass "base" to get the UR teach-pendant Base frame instead. base and base_link differ
+# by a 180 deg rotation about Z, and /move_to_pose expects "base" (ur_mover's pose_frame),
+# so asking for it here is how a caller avoids doing that flip by hand.
+string target_frame
+
+# Height of the work plane, in the node's plane_frame (default base_link), that the
+# camera ray is intersected with.
+#
+# use_default_plane=true means "use the node's configured plane_z parameter" -- NOT
+# "use zero". The parameter happens to default to 0.0 (the robot base plane), but it is
+# set per cell in the launch file, and that configured value is what true selects.
+#
+# Set use_default_plane=false to override it for one call, e.g. to target the top face of
+# a part rather than the surface it sits on. plane_z is ignored when use_default_plane is
+# true, so a request that leaves it at 0.0 while asking for the default is not a
+# contradiction.
+float64 plane_z
+bool use_default_plane
+---
+bool success
+string message
+
+# Intersection of the camera ray with the work plane, stamped in the resolved
+# target_frame. Meaningful only when success is true.
+geometry_msgs/PointStamped point

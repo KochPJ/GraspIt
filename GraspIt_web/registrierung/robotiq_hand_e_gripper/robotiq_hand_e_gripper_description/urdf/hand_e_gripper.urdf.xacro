@@ -1,0 +1,61 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://ros.org/wiki/xacro">
+
+  <xacro:include filename="$(find mir_description)/urdf/include/common_properties.urdf.xacro" />
+
+  <xacro:macro name="robotiq_hand_e_gripper" params="parent prefix">
+
+    <xacro:property name="gripper_base_radius" default="0.04"/>
+    <xacro:property name="gripper_base_length" default="0.0998"/>
+    
+    <!-- JOINT UR Flange to Gripper Base -->
+    <joint name="${prefix}gripper_flange_joint" type="fixed">
+      <parent link="${parent}"/>
+      <child link="${prefix}gripper_base" />
+      <origin xyz="0 0 0" rpy="${0} ${0} ${0}" />
+    </joint>
+    <gazebo reference="${prefix}gripper_flange_joint">
+      <preserveFixedJoint>true</preserveFixedJoint>
+    </gazebo>
+
+
+    <!-- LINK Gripper Base -->
+    <link name="${prefix}gripper_base">
+      <inertial>
+         <!-- This needs to be calculated and replaced! -->
+        <origin xyz="0 0 0" rpy="0 0 0" />
+         <mass value="0.001"/>
+        <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.001" />
+      </inertial>
+      <visual>
+        <geometry>
+          <mesh filename="package://robotiq_hand_e_gripper_description/meshes/visual/hand_e_no_finger.stl"/>
+        </geometry>
+        <xacro:insert_block name="material_silver" />
+      </visual>
+      <collision name="robotiq_hand_e_gripper">
+        <origin xyz="0 0 ${gripper_base_length/2}" rpy="0 0 0" />
+        <geometry>
+          <cylinder radius="${gripper_base_radius}" length="${gripper_base_length}"/>
+        </geometry>
+      </collision>
+    </link>
+    <gazebo reference="${parent}gripper_base">
+      <material>Gazebo/Grey</material>
+    </gazebo>
+
+    <!-- JOINT Gripper Center -->
+    <joint name="${prefix}gripper_center_joint" type="fixed">
+      <parent link="${prefix}gripper_base"/>
+      <child link="${prefix}gripper_center" />
+      <origin xyz="0 0 ${gripper_base_length}" rpy="0 0 0" />
+    </joint>
+    <gazebo reference="${prefix}gripper_center_joint">
+      <preserveFixedJoint>true</preserveFixedJoint>
+    </gazebo>
+
+    <link name="${prefix}gripper_center">
+    </link>
+
+  </xacro:macro>
+</robot>

@@ -1,0 +1,89 @@
+# Standalone deployment: camera streams + topic selection, on a machine that is not the
+# SteriBot cell.
+#
+# This is the DATA_ACQUIS_ROBOT=0 profile. Nothing here mounts ur_move_interfaces,
+# robotiq_hand_e_gripper_interfaces, grasp_transformer_msgs or steribot_interfaces,
+# because with the robot profile off the backend never imports them - see
+# data_acquisition/robot_profile.py. The GUI is then a stream viewer, a topic picker and
+# the recorder's start/stop.
+#
+# On the SteriBot cell itself, do NOT use this file: the top-level steribot
+# docker-compose.yml runs the same image with the robot profile on and the interface
+# packages mounted.
+#
+#   DATA_ACQUIS_CAMERAS='wrist=/wrist/color/image_raw/compressed' docker compose up -d
+#
+# then open http://<host>:5000.
+
+services:
+  data_acquisition_api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: data_acquisition_api:latest
+    container_name: data_acquisition_api
+    init: true
+    network_mode: host
+    ipc: host
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${DATA_ACQUIS_DOMAIN_ID:-0}
+      # The whole point of this file. Off means: no arm, no gripper, no grasp detection,
+      # no pixel reprojection, and none of those message packages needed to start.
+      - DATA_ACQUIS_ROBOT=0
+      # Which streams the GUI offers, as name=/topic, comma-separated. There is no useful
+      # default for a machine we know nothing about: the built-in list is the SteriBot
+      # cell's own cameras, named after their serial numbers, so set this. `ros2 topic
+      # list | grep image_raw` on the target machine is the place to get them.
+      - DATA_ACQUIS_CAMERAS=${DATA_ACQUIS_CAMERAS:-}
+      - LOG_LEVEL=warning
+      # Bag review/annotation tab. Works with the robot off - it reads recorded bags and
+      # nothing else - so turn it on if you want to look through what you recorded.
+      - DATA_ACQUIS_ANNOTATION=${DATA_ACQUIS_ANNOTATION:-0}
+      - DATA_ACQUIS_BAG_ROOTS=${DATA_ACQUIS_BAG_ROOTS:-recordings=Recordings=/bags/recordings}
+      # The demo tab draws the arm's TCP path from TF, so it has nothing to show here.
+      - DATA_ACQUIS_DEMO=${DATA_ACQUIS_DEMO:-0}
+    volumes:
+      # Bind-mounted over the image's own copy so the node and the GUI can be edited
+      # without a rebuild - the container runs colcon and npm on every start.
+      - .:/ros_ws/src/data_acquisition
+      # Tasks, stage vocabularies and bag annotations. Lands in ./data, which .gitignore
+      # keeps out of the repository: it is this machine's state, not the project's.
+      - ./rosbags:/bags/recordings
+    ports:
+      - "5000:5000"
+    tty: true
+    stdin_open: true
+    working_dir: /ros_ws
+    command: >
+      bash -lc "cd src/data_acquisition/frontend
+      && rm -rf node_modules
+      && npm ci
+      && npm run build
+      && cd /ros_ws
+      && source /opt/ros/humble/setup.bash && colcon build --packages-select data_acquisition
+      && source install/setup.bash && ros2 run data_acquisition api_server"
+    depends_on:
+      - data_acquisition_recorder
+
+  data_acquisition_recorder:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: data_acquisition_recorder:latest
+    container_name: data_acquisition_recorder
+    init: true
+    network_mode: host
+    ipc: host
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${DATA_ACQUIS_DOMAIN_ID:-0}
+    volumes:
+      - .:/ros_ws/src/data_acquisition
+      - ./rosbags:/tmp/ros2_bag_records
+    tty: true
+    stdin_open: true
+    working_dir: /ros_ws
+    command: >
+      bash -lc "source /opt/ros/humble/setup.bash && colcon build --packages-select data_acquisition
+      && source install/setup.bash && ros2 run data_acquisition recorder"

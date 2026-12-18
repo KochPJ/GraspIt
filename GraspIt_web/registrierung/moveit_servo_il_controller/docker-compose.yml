@@ -1,0 +1,44 @@
+services:
+  il_controller:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      network: host
+    image: moveit_servo_il_controller:latest
+    container_name: moveit_servo_il_controller
+    network_mode: host
+    pid: host
+    ipc: host
+    volumes:
+      - ./src:/ros2_ws/src
+    environment:
+      ROS_DOMAIN_ID: 42
+      ROS_LOCALHOST_ONLY: 0
+      RMW_IMPLEMENTATION: rmw_cyclonedds_cpp
+      CYCLONEDDS_URI: |
+        <?xml version="1.0" encoding="utf-8"?>
+        <CycloneDDS xmlns="https://cdds.io/config" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://cdds.io/config https://raw.githubusercontent.com/eclipse-cyclonedds/cyclonedds/master/etc/cyclonedds.xsd">
+          <Domain Id="any">
+            <General>
+              <Interfaces>
+                <NetworkInterface address="127.0.0.1"/>
+              </Interfaces>
+              <AllowMulticast>false</AllowMulticast>
+              <MaxMessageSize>65500B</MaxMessageSize>
+            </General>
+            <!-- <Tracing> <Verbosity>config</Verbosity> <OutputFile> /tmp/cdds.log </OutputFile> </Tracing> -->
+            <Discovery>
+              <ParticipantIndex>auto</ParticipantIndex>
+              <MaxAutoParticipantIndex>50</MaxAutoParticipantIndex>
+              <Peers>
+                <Peer Address="localhost"/>
+              </Peers>
+            </Discovery>
+          </Domain>
+        </CycloneDDS> 
+    tty: true          
+    stdin_open: true   
+    working_dir: /ros2_ws
+    command: >
+      bash -lc "source /opt/ros/humble/setup.bash &&
+                bash"

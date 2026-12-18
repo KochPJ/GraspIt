@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CycloneDDS xmlns="https://cdds.io/config" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="https://cdds.io/config https://raw.githubusercontent.com/eclipse-cyclonedds/cyclonedds/master/etc/cyclonedds.xsd">
+  <Domain Id="any">
+    <General>
+      <Interfaces>
+        <NetworkInterface address="192.168.1.102"/>
+        <!-- <NetworkInterface address="localhost"/> -->
+      </Interfaces>
+      <AllowMulticast>false</AllowMulticast>
+      <MaxMessageSize>65500B</MaxMessageSize>
+      <!-- <MaxMessageSize>8388608B</MaxMessageSize> -->
+      <!-- Control fragmentation; 8 KB is a safe value for 1500 MTU -->
+      <!-- <FragmentSize>8192B</FragmentSize> -->
+    </General>
+    <!-- <Tracing> <Verbosity>config</Verbosity> <OutputFile> /tmp/cdds.log </OutputFile> </Tracing> -->
+    <Discovery>
+      <ParticipantIndex>auto</ParticipantIndex>
+      <MaxAutoParticipantIndex>50</MaxAutoParticipantIndex>
+      <Peers>
+        <Peer Address="localhost"/>
+        <Peer Address="192.168.1.251"/>
+        <Peer Address="192.168.1.102"/>
+        <Peer Address="192.168.1.248"/>
+      </Peers>
+    </Discovery>
+  </Domain>
+</CycloneDDS>

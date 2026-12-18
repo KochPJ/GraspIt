@@ -1,0 +1,23 @@
+{
+  "color": "/calib_data/calib_20261210/top/cam_025222070412_1796915625906640454_color.png",
+  "depth": "/calib_data/calib_20261210/top/cam_025222070412_1796915625906640454_depth.png",
+  "stamp": 1796915625.9066403,
+  "width": 1280,
+  "height": 720,
+  "frame_id": "cam_025222070412_color_optical_frame",
+  "depth_scale_m": 0.0010000000474974513,
+  "intrinsics": {
+    "fx": 915.7691650390625,
+    "fy": 914.5858764648438,
+    "ppx": 640.0806274414062,
+    "ppy": 367.3612365722656,
+    "model": "distortion.inverse_brown_conrady",
+    "coeffs": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ]
+  }
+}

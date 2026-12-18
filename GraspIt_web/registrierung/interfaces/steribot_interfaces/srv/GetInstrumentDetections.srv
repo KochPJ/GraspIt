@@ -1,0 +1,25 @@
+# Read instrument detections from the running CirLog live-detection process.
+
+# How long the camera may block waiting, in seconds. <= 0 uses the node's default.
+float32 timeout 0.0
+
+# True waits for the NEXT inference cycle to complete - fresher, but costs a cycle
+# (~0.3 s of inference plus however long the scene takes to settle). False takes the most
+# recently finished cycle, which returns at once but may repeat the previous answer.
+bool wait_for_next true
+
+# Empty acts on whatever process this node started last.
+string process_id
+---
+bool success
+string message
+string process_id
+
+# Detections for one inference cycle, deduplicated. Empty with success=true means the
+# cycle completed and found nothing.
+InstrumentDetection[] detections
+
+# Size of the image `detections[].bbox` is expressed in, i.e. the published CirLog frame.
+# Echoed so a caller can verify it is drawing against the same picture.
+uint32 image_width
+uint32 image_height

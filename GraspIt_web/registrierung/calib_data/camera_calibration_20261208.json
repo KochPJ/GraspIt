@@ -1,0 +1,186 @@
+{
+  "created": "2026-12-08T17:14:26+00:00",
+  "note": "T_A_B = pose of B in A. base = the UR base frame of the captures (base -> tool0); ROS base_link is base turned 180 deg about z. Flange cameras relative to tool0 (the flange). Intrinsics: librealsense factory values of the color stream; \"published\" = as the ROS topics carry it (crop shifts cx, cy by the crop origin; fx, fy unchanged). Coefficients: librealsense (inverse_)brown_conrady k1, k2, p1, p2, k3 - usable as OpenCV distCoeffs for projecting.",
+  "cameras": {
+    "cam_419122270994": {
+      "mount": "flange",
+      "parent_frame": "tool0",
+      "child_frame": "cam_419122270994_color_optical_frame",
+      "translation_m": [
+        -0.005950282359868217,
+        0.08952373529427336,
+        0.07901176733264569
+      ],
+      "quat_xyzw": [
+        0.08617237212795006,
+        -0.003536598897739675,
+        -0.0027941725431570343,
+        0.9962700474017462
+      ],
+      "source": "flange2_calib/T_tool0_cam_419122270994.json",
+      "intrinsics": {
+        "source": "librealsense factory calibration of the color stream (1280x720); the depth image is aligned to color, so the same",
+        "full_frame": {
+          "width": 1280,
+          "height": 720,
+          "fx": 652.5098266601562,
+          "fy": 650.6367797851562,
+          "cx": 631.12646484375,
+          "cy": 358.9534606933594,
+          "distortion_model": "inverse_brown_conrady",
+          "coeffs_k1_k2_p1_p2_k3": [
+            -0.05189700052142143,
+            0.0587008111178875,
+            0.00034585967659950256,
+            -5.9131914895260707e-05,
+            -0.019242405891418457
+          ]
+        },
+        "published": {
+          "width": 448,
+          "height": 448,
+          "fx": 652.5098266601562,
+          "fy": 650.6367797851562,
+          "cx": 151.12646484375,
+          "cy": 308.9534606933594,
+          "distortion_model": "inverse_brown_conrady",
+          "coeffs_k1_k2_p1_p2_k3": [
+            -0.05189700052142143,
+            0.0587008111178875,
+            0.00034585967659950256,
+            -5.9131914895260707e-05,
+            -0.019242405891418457
+          ],
+          "crop_x0_y0_w_h": [
+            480,
+            50,
+            448,
+            448
+          ],
+          "topics": [
+            "/flange_camera/cam_419122270994/color/image_raw/compressed",
+            "/flange_camera/cam_419122270994/depth/image_raw/compressed"
+          ]
+        }
+      }
+    },
+    "cam_260322271196": {
+      "mount": "flange",
+      "parent_frame": "tool0",
+      "child_frame": "cam_260322271196_color_optical_frame",
+      "translation_m": [
+        -0.009321887886314616,
+        -0.08997309961758783,
+        0.0761723415511105
+      ],
+      "quat_xyzw": [
+        -0.3059785343906143,
+        0.001856444711540359,
+        -0.01078170984767787,
+        0.9519755484454238
+      ],
+      "source": "flange2_calib/T_tool0_cam_260322271196.json",
+      "intrinsics": {
+        "source": "librealsense factory calibration of the color stream (1280x720); the depth image is aligned to color, so the same",
+        "full_frame": {
+          "width": 1280,
+          "height": 720,
+          "fx": 656.8572998046875,
+          "fy": 655.2067260742188,
+          "cx": 633.6757202148438,
+          "cy": 368.97833251953125,
+          "distortion_model": "inverse_brown_conrady",
+          "coeffs_k1_k2_p1_p2_k3": [
+            -0.053210366517305374,
+            0.056505054235458374,
+            7.003355858614668e-05,
+            -0.0005414628540165722,
+            -0.01866406574845314
+          ]
+        },
+        "published": {
+          "width": 448,
+          "height": 448,
+          "fx": 656.8572998046875,
+          "fy": 655.2067260742188,
+          "cx": 183.67572021484375,
+          "cy": 168.97833251953125,
+          "distortion_model": "inverse_brown_conrady",
+          "coeffs_k1_k2_p1_p2_k3": [
+            -0.053210366517305374,
+            0.056505054235458374,
+            7.003355858614668e-05,
+            -0.0005414628540165722,
+            -0.01866406574845314
+          ],
+          "crop_x0_y0_w_h": [
+            450,
+            200,
+            448,
+            448
+          ],
+          "topics": [
+            "/flange_camera/cam_260322271196/color/image_raw/compressed",
+            "/flange_camera/cam_260322271196/depth/image_raw/compressed"
+          ]
+        }
+      }
+    },
+    "cam_025222070412": {
+      "mount": "static",
+      "parent_frame": "base",
+      "child_frame": "cam_025222070412_color_optical_frame",
+      "translation_m": [
+        0.8767150660701863,
+        0.46166591854954003,
+        0.6587320881625522
+      ],
+      "quat_xyzw": [
+        -0.46397701923974205,
+        -0.7797461020392071,
+        0.3707460081412438,
+        0.19816341594603018
+      ],
+      "source": "top_camera_calib/T_base_top.json",
+      "intrinsics": {
+        "source": "librealsense factory calibration of the color stream (1280x720); the depth image is aligned to color, so the same",
+        "full_frame": {
+          "width": 1280,
+          "height": 720,
+          "fx": 915.7691650390625,
+          "fy": 914.5858764648438,
+          "cx": 640.0806274414062,
+          "cy": 367.3612365722656,
+          "distortion_model": "inverse_brown_conrady",
+          "coeffs_k1_k2_p1_p2_k3": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "published": {
+          "width": 1280,
+          "height": 720,
+          "fx": 915.7691650390625,
+          "fy": 914.5858764648438,
+          "cx": 640.0806274414062,
+          "cy": 367.3612365722656,
+          "distortion_model": "inverse_brown_conrady",
+          "coeffs_k1_k2_p1_p2_k3": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "topics": [
+            "/top_camera/cam_025222070412/color/image_raw/compressed",
+            "/top_camera/cam_025222070412/depth/image_raw/compressed"
+          ]
+        }
+      }
+    }
+  }
+}

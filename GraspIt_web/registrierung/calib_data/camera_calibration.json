@@ -1,0 +1,198 @@
+{
+  "created": "2026-12-10T15:22:12+00:00",
+  "note": "T_A_B = pose of B in A. base = the UR base frame of the captures (base -> tool0); ROS base_link is base turned 180 deg about z. Flange cameras relative to tool0 (the flange). Intrinsics: librealsense factory values of the color stream; \"published\" = as the ROS topics carry it (crop shifts cx, cy by the crop origin; fx, fy unchanged). Coefficients: librealsense (inverse_)brown_conrady k1, k2, p1, p2, k3 - usable as OpenCV distCoeffs for projecting. 2026-12-10: all three cameras recalibrated; the static camera is chained over the board and cam_419122270994. estimated_2026_12_10 = fx, fy, cx, cy fitted together with the hand-eye (factory distortion), for comparison only: the extrinsics belong to the factory intrinsics.",
+  "cameras": {
+    "cam_419122270994": {
+      "mount": "flange",
+      "parent_frame": "tool0",
+      "child_frame": "cam_419122270994_color_optical_frame",
+      "translation_m": [
+        -0.007203181603654242,
+        0.08931388436047204,
+        0.07992150186592324
+      ],
+      "quat_xyzw": [
+        0.08640160019464402,
+        -0.0026781905412171176,
+        0.004165919447801691,
+        0.9962480794934484
+      ],
+      "source": "calib_20261210/T_tool0_cam_419122270994.json",
+      "intrinsics": {
+        "source": "librealsense factory calibration of the color stream (1280x720); the depth image is aligned to color, so the same",
+        "full_frame": {
+          "width": 1280,
+          "height": 720,
+          "fx": 652.5098266601562,
+          "fy": 650.6367797851562,
+          "cx": 631.12646484375,
+          "cy": 358.9534606933594,
+          "distortion_model": "inverse_brown_conrady",
+          "coeffs_k1_k2_p1_p2_k3": [
+            -0.05189700052142143,
+            0.0587008111178875,
+            0.00034585967659950256,
+            -5.9131914895260707e-05,
+            -0.019242405891418457
+          ]
+        },
+        "published": {
+          "width": 448,
+          "height": 448,
+          "fx": 652.5098266601562,
+          "fy": 650.6367797851562,
+          "cx": 151.12646484375,
+          "cy": 308.9534606933594,
+          "distortion_model": "inverse_brown_conrady",
+          "coeffs_k1_k2_p1_p2_k3": [
+            -0.05189700052142143,
+            0.0587008111178875,
+            0.00034585967659950256,
+            -5.9131914895260707e-05,
+            -0.019242405891418457
+          ],
+          "crop_x0_y0_w_h": [
+            480,
+            50,
+            448,
+            448
+          ],
+          "topics": [
+            "/flange_camera/cam_419122270994/color/image_raw/compressed",
+            "/flange_camera/cam_419122270994/depth/image_raw/compressed"
+          ]
+        },
+        "estimated_2026_12_10": {
+          "fx": 653.87,
+          "fy": 653.31,
+          "cx": 631.36,
+          "cy": 357.43
+        }
+      }
+    },
+    "cam_260322271196": {
+      "mount": "flange",
+      "parent_frame": "tool0",
+      "child_frame": "cam_260322271196_color_optical_frame",
+      "translation_m": [
+        -0.009573365320784545,
+        -0.08897989946220258,
+        0.07564211196747903
+      ],
+      "quat_xyzw": [
+        -0.30553815439019216,
+        0.002853444045682172,
+        -0.007816240071455705,
+        0.9521434768248211
+      ],
+      "source": "calib_20261210/T_tool0_cam_260322271196.json",
+      "intrinsics": {
+        "source": "librealsense factory calibration of the color stream (1280x720); the depth image is aligned to color, so the same",
+        "full_frame": {
+          "width": 1280,
+          "height": 720,
+          "fx": 656.8572998046875,
+          "fy": 655.2067260742188,
+          "cx": 633.6757202148438,
+          "cy": 368.97833251953125,
+          "distortion_model": "inverse_brown_conrady",
+          "coeffs_k1_k2_p1_p2_k3": [
+            -0.053210366517305374,
+            0.056505054235458374,
+            7.003355858614668e-05,
+            -0.0005414628540165722,
+            -0.01866406574845314
+          ]
+        },
+        "published": {
+          "width": 448,
+          "height": 448,
+          "fx": 656.8572998046875,
+          "fy": 655.2067260742188,
+          "cx": 183.67572021484375,
+          "cy": 168.97833251953125,
+          "distortion_model": "inverse_brown_conrady",
+          "coeffs_k1_k2_p1_p2_k3": [
+            -0.053210366517305374,
+            0.056505054235458374,
+            7.003355858614668e-05,
+            -0.0005414628540165722,
+            -0.01866406574845314
+          ],
+          "crop_x0_y0_w_h": [
+            450,
+            200,
+            448,
+            448
+          ],
+          "topics": [
+            "/flange_camera/cam_260322271196/color/image_raw/compressed",
+            "/flange_camera/cam_260322271196/depth/image_raw/compressed"
+          ]
+        },
+        "estimated_2026_12_10": {
+          "fx": 658.45,
+          "fy": 658.69,
+          "cx": 632.42,
+          "cy": 367.28
+        }
+      }
+    },
+    "cam_025222070412": {
+      "mount": "static",
+      "parent_frame": "base",
+      "child_frame": "cam_025222070412_color_optical_frame",
+      "translation_m": [
+        0.8772868761098792,
+        0.45257438507251124,
+        0.657196357695949
+      ],
+      "quat_xyzw": [
+        -0.46556386918622,
+        -0.7818093736844448,
+        0.3645824720416948,
+        0.19774733375562695
+      ],
+      "source": "calib_20261210/T_base_static.json",
+      "intrinsics": {
+        "source": "librealsense factory calibration of the color stream (1280x720); the depth image is aligned to color, so the same",
+        "full_frame": {
+          "width": 1280,
+          "height": 720,
+          "fx": 915.7691650390625,
+          "fy": 914.5858764648438,
+          "cx": 640.0806274414062,
+          "cy": 367.3612365722656,
+          "distortion_model": "inverse_brown_conrady",
+          "coeffs_k1_k2_p1_p2_k3": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        },
+        "published": {
+          "width": 1280,
+          "height": 720,
+          "fx": 915.7691650390625,
+          "fy": 914.5858764648438,
+          "cx": 640.0806274414062,
+          "cy": 367.3612365722656,
+          "distortion_model": "inverse_brown_conrady",
+          "coeffs_k1_k2_p1_p2_k3": [
+            0.0,
+            0.0,
+            0.0,
+            0.0,
+            0.0
+          ],
+          "topics": [
+            "/top_camera/cam_025222070412/color/image_raw/compressed",
+            "/top_camera/cam_025222070412/depth/image_raw/compressed"
+          ]
+        }
+      }
+    }
+  }
+}

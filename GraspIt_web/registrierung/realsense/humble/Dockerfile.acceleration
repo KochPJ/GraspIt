@@ -1,0 +1,59 @@
+FROM nvidia/cuda:12.4.0-devel-ubuntu22.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# ros:humble-ros-core's job (locale/tz + apt deps), now done on top of the CUDA base
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      locales tzdata curl gnupg2 lsb-release apt-transport-https sudo git \
+      build-essential cmake pkg-config \
+      libssl-dev libusb-1.0-0-dev libudev-dev libglfw3-dev \
+      libgl1-mesa-dev libglu1-mesa-dev \
+      python3-pip python3-dev python3-numpy python3-opencv python3-yaml jq \
+    && locale-gen en_US.UTF-8 \
+    && ln -fs /usr/share/zoneinfo/UTC /etc/localtime && dpkg-reconfigure -f noninteractive tzdata \
+    && rm -rf /var/lib/apt/lists/*
+ENV LANG=en_US.UTF-8
+
+# rmw-fastrtps-cpp is explicit: with --no-install-recommends and cyclonedds listed
+# below, ros-core's default RMW is never pulled in, and every service in
+# docker-compose.yml (this one included) asks for rmw_fastrtps_cpp.
+RUN curl -sSL https://raw.githubusercontent.com/ros/rosdistro/master/ros.key -o /usr/share/keyrings/ros-archive-keyring.gpg \
+    && echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/ros-archive-keyring.gpg] http://packages.ros.org/ros2/ubuntu $(. /etc/os-release && echo $UBUNTU_CODENAME) main" \
+       > /etc/apt/sources.list.d/ros2.list \
+    && apt-get update && apt-get install -y --no-install-recommends \
+      ros-humble-ros-core ros-humble-cyclonedds ros-humble-rmw-cyclonedds-cpp \
+      ros-humble-rmw-fastrtps-cpp \
+    && rm -rf /var/lib/apt/lists/*
+
+ENV NVIDIA_VISIBLE_DEVICES=all
+ENV NVIDIA_DRIVER_CAPABILITIES=compute,utility
+
+# numpy pinned BEFORE the build so bindings compile against 1.x
+RUN python3 -m pip install --no-cache-dir "numpy<2" watchdog yq
+
+ARG LIBRS_VERSION=v2.55.1
+RUN git clone --depth 1 -b ${LIBRS_VERSION} https://github.com/IntelRealSense/librealsense.git /tmp/librs && \
+    cmake -S /tmp/librs -B /tmp/librs/build \
+      -DCMAKE_BUILD_TYPE=Release \
+      -DCMAKE_INSTALL_PREFIX=/usr/local \
+      -DBUILD_PYTHON_BINDINGS=ON \
+      -DPYTHON_EXECUTABLE=/usr/bin/python3 \
+      -DBUILD_WITH_CUDA=ON \
+      -DBUILD_EXAMPLES=OFF -DBUILD_GRAPHICAL_EXAMPLES=OFF -DBUILD_TOOLS=OFF && \
+    cmake --build /tmp/librs/build -j$(nproc) && \
+    cmake --install /tmp/librs/build && \
+    find /tmp/librs/build -name 'pyrealsense2*.so*' \
+        -exec cp {} /usr/lib/python3/dist-packages/ \; && \
+    ldconfig && \
+    rm -rf /tmp/librs
+
+# fail the BUILD, not the container, if the module is missing
+RUN python3 -c "import pyrealsense2 as rs, numpy, cv2; print('OK', numpy.__version__, cv2.__version__)"
+
+COPY cyclonedds.xml /etc/cyclonedds/cyclonedds.xml
+RUN mkdir --mode=0777 /realsense
+WORKDIR /realsense
+
+ENV DEBIAN_FRONTEND=
+
+CMD ["./src/run_camera.sh"]

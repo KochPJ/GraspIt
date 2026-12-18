@@ -1,0 +1,21 @@
+{
+  "name": "aufstellung_ur5_test",
+  "robot": "ur5e",
+  "robot_yaw": -15.0,
+  "table_anchor": "xmin",
+  "table_offset": [
+    -0.08,
+    0.0
+  ],
+  "home": {
+    "shoulder_pan_joint": -2.8147491593880534,
+    "shoulder_lift_joint": -1.35,
+    "elbow_joint": -1.95,
+    "wrist_1_joint": -1.412,
+    "wrist_2_joint": 1.5707963267948966,
+    "wrist_3_joint": -1.6,
+    "Slider_1": 0.0,
+    "Slider_2": 0.0
+  },
+  "finger_axis": "x"
+}

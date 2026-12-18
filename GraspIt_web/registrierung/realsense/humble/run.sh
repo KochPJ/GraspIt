@@ -1,0 +1,1 @@
+ docker run -d -t --privileged --device /dev/bus/usb -v /dev/bus/usb:/dev/bus/usb -v ./src:/realsense/src --rm --name realsense --network=host --pid=host --ipc=host container-registry.gitlab.cc-asp.fraunhofer.de/ipk_aut/robotvision/dockerimages/cameras/realsense/rs_humble:latest

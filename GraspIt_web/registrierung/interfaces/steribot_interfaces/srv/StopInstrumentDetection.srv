@@ -1,0 +1,7 @@
+# Stop a CirLog live-detection process.
+
+# Empty stops whatever process this node started last.
+string process_id
+---
+bool success
+string message

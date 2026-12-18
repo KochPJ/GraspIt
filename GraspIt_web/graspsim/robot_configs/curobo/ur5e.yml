@@ -1,0 +1,308 @@
+##
+## Copyright (c) 2023 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+##
+## NVIDIA CORPORATION, its affiliates and licensors retain all intellectual
+## property and proprietary rights in and to this material, related
+## documentation and any modifications thereto. Any use, reproduction,
+## disclosure or distribution of this material and related documentation
+## without an express license agreement from NVIDIA CORPORATION or
+## its affiliates is strictly prohibited.
+##
+
+# graspsim's UR5e with the Robotiq Hand-E - the same robot as the demo recorder's: cuRobo's
+# ur5e.yml with the Hand-E's collision spheres on wrist_3_link (as the local cuRobo has them).
+# Planned is wrist_3_link (robot.py: UR5E_SPEC.curobo_ee_frame), which is the same in every
+# ur5e.urdf - the local cuRobo's moves tool0 by 0.145 m, the one in graspsim's image does not -
+# to the grasp poses moved back by the TCP, 0.145 m along z (UR5E_SPEC.tcp_offset).
+
+robot_cfg:
+  kinematics:
+    usd_path: null
+    usd_robot_root: "/robot"
+    isaac_usd_path: ""
+    usd_flip_joints: {}
+    usd_flip_joint_limits: []
+
+    urdf_path: "robot/ur_description/ur5e.urdf"
+    asset_root_path: "robot/ur_description"
+    
+    base_link: "base_link"
+    ee_link: "wrist_3_link"
+    link_names: null
+    lock_joints: null
+    extra_links: null
+
+    
+    collision_link_names: ['shoulder_link','upper_arm_link', 'forearm_link', 'wrist_1_link', 
+    'wrist_2_link' ,'wrist_3_link'] # List[str]
+    collision_spheres:
+      shoulder_link:
+        - "center": [0.0, 0.0, 0.0]
+          "radius": 0.1
+      upper_arm_link:
+        - "center": [-0.416, -0.0, 0.143]
+          "radius": 0.078
+        - "center": [-0.015, 0.0, 0.134]
+          "radius": 0.077
+        - "center": [-0.14, 0.0, 0.138]
+          "radius": 0.062
+        - "center": [-0.285, -0.001, 0.139]
+          "radius": 0.061
+        - "center": [-0.376, 0.001, 0.138]
+          "radius": 0.077
+        - "center": [-0.222, 0.001, 0.139]
+          "radius": 0.061
+        - "center": [-0.055, 0.008, 0.14]
+          "radius": 0.07
+        - "center": [-0.001, -0.002, 0.143]
+          "radius": 0.08
+      forearm_link:
+        - "center": [-0.01, 0.002, 0.031]
+          "radius": 0.072
+        - "center": [-0.387, 0.0, 0.014]
+          "radius": 0.057
+        - "center": [-0.121, -0.0, 0.006]
+          "radius": 0.057
+        - "center": [-0.206, 0.001, 0.007]
+          "radius": 0.057
+        - "center": [-0.312, -0.001, 0.006]
+          "radius": 0.056
+        - "center": [-0.057, 0.003, 0.008]
+          "radius": 0.065
+        - "center": [-0.266, 0.0, 0.006]
+          "radius": 0.057
+        - "center": [-0.397, -0.001, -0.018]
+          "radius": 0.052
+        - "center": [-0.164, -0.0, 0.007]
+          "radius": 0.057
+      wrist_1_link:
+        - "center": [-0.0, 0.0, -0.009]
+          "radius": 0.047
+        - "center": [-0.0, 0.0, -0.052]
+          "radius": 0.047
+        - "center": [-0.002, 0.027, -0.001]
+          "radius": 0.045
+        - "center": [0.001, -0.01, 0.0]
+          "radius": 0.046
+      wrist_2_link:
+        - "center": [0.0, -0.01, -0.001]
+          "radius": 0.047
+        - "center": [0.0, 0.008, -0.001]
+          "radius": 0.047
+        - "center": [0.001, -0.001, -0.036]
+          "radius": 0.047
+        - "center": [0.001, -0.03, -0.0]
+          "radius": 0.047
+      wrist_3_link:
+        - center: [0.0, 0.0, 0.0054]
+          radius: 0.0419
+        - center: [0, 0, 0.07264]
+          radius: 0.04
+        - center: [0.01989254, 0.01705372, 0.09654409]
+          radius: 0.015
+        - center: [0.02415074, 0.00402045, 0.0973767 ]
+          radius: 0.015
+        - center: [ 0.02372419, -0.00628996,  0.0973767 ]
+          radius: 0.015
+        - center: [ 0.02335396, -0.01523924,  0.0973767 ]
+          radius: 0.015
+        - center: [ 0.01309231, -0.01808012,  0.09737769]
+          radius: 0.015
+        - center: [ 0.00202701, -0.01762235,  0.09737879]
+          radius: 0.015
+        - center: [-0.00944779, -0.01714766,  0.09737992]
+          radius: 0.015
+        - center: [-0.01963241, -0.01672614,  0.09738094]
+          radius: 0.015
+        - center: [-2.4756387e-02,  5.7578087e-05,  9.7381502e-02]
+          radius: 0.015
+        - center: [-0.02427502,  0.01169312,  0.0973815 ]
+          radius: 0.015
+        - center: [-0.01703303,  0.01924479,  0.09738082]
+          radius: 0.015
+        - center: [-0.00603246,  0.02056205,  0.09737974]
+          radius: 0.015
+        - center: [0.00544331, 0.02008748, 0.09737861]
+          radius: 0.015
+        - center: [-0.01444975, -0.03337604,  0.10798138]
+          radius: 0.005
+        - center: [-0.00800253, -0.03337604,  0.10798138]
+          radius: 0.005
+        - center: [-0.00184856, -0.03337604,  0.10798138]
+          radius: 0.005
+        - center: [ 0.00411978, -0.03337604,  0.10798132]
+          radius: 0.005
+        - center: [ 0.00704344, -0.03337604,  0.10798138]
+          radius: 0.005
+        - center: [-0.00800256, -0.03337604,  0.11373669]
+          radius: 0.005
+        - center: [-0.00184855, -0.03337604,  0.11373675]
+          radius: 0.005
+        - center: [ 0.00411981, -0.03337601,  0.11373675]
+          radius: 0.005
+        - center: [ 0.00704341, -0.03337604,  0.11373669]
+          radius: 0.005
+        - center: [-0.00800253, -0.03337604,  0.11853129]
+          radius: 0.005
+        - center: [-0.00184855, -0.03337604,  0.11853129]
+          radius: 0.005
+        - center: [ 0.00411978, -0.03337601,  0.11853129]
+          radius: 0.005
+        - center: [ 0.00704344, -0.03337604,  0.11853129]
+          radius: 0.005
+        - center: [-0.00800253, -0.03260589,  0.12428665]
+          radius: 0.005
+        - center: [-0.00184855, -0.03260589,  0.12428665]
+          radius: 0.005
+        - center: [ 0.00411981, -0.03260589,  0.12428659]
+          radius: 0.005
+        - center: [ 0.00704344, -0.03260589,  0.12428665]
+          radius: 0.005
+        - center: [-0.00800253, -0.02985156,  0.1289751 ]
+          radius: 0.005
+        - center: [-0.00184853, -0.02985156,  0.12897503]
+          radius: 0.005
+        - center: [ 0.00411978, -0.02985156,  0.1289751 ]
+          radius: 0.005
+        - center: [ 0.00704344, -0.02985156,  0.1289751 ]
+          radius: 0.005
+        - center: [-0.00800253, -0.02877098,  0.13440722]
+          radius: 0.005
+        - center: [-0.00184858, -0.02877098,  0.13440728]
+          radius: 0.005
+        - center: [ 0.00411983, -0.02877101,  0.13440722]
+          radius: 0.005
+        - center: [ 0.00704344, -0.02877098,  0.13440722]
+          radius: 0.005
+        - center: [-0.00800258, -0.02877098,  0.13929272]
+          radius: 0.005
+        - center: [-0.00184853, -0.02877101,  0.13929272]
+          radius: 0.005
+        - center: [ 0.00411981, -0.02877098,  0.13929272]
+          radius: 0.005
+        - center: [ 0.00704339, -0.02877098,  0.13929272]
+          radius: 0.005
+        - center: [-0.00800252, -0.02877098,  0.14275843]
+          radius: 0.005
+        - center: [-0.00184855, -0.02877098,  0.14275843]
+          radius: 0.005
+        - center: [ 0.00411983, -0.02877101,  0.14275843]
+          radius: 0.005
+        - center: [ 0.00704344, -0.02877098,  0.14275843]
+          radius: 0.005
+        - center: [-0.00800253, -0.02877098,  0.14764392]
+          radius: 0.005
+        - center: [-0.00184855, -0.02877098,  0.14764386]
+          radius: 0.005
+        - center: [ 0.00411981, -0.02877098,  0.14764392]
+          radius: 0.005
+        - center: [ 0.00704342, -0.02877098,  0.14764392]
+          radius: 0.005
+        - center: [-0.00800252,  0.0287936 ,  0.13440722]
+          radius: 0.005
+        - center: [-0.00184855,  0.0287936 ,  0.13440722]
+          radius: 0.005
+        - center: [0.00411978, 0.02879363, 0.13440728]
+          radius: 0.005
+        - center: [0.00704344, 0.0287936 , 0.13440722]
+          radius: 0.005
+        - center: [-0.00800255,  0.02879363,  0.13929272]
+          radius: 0.005
+        - center: [-0.00184858,  0.02879363,  0.13929272]
+          radius: 0.005
+        - center: [0.00411981, 0.0287936 , 0.13929272]
+          radius: 0.005
+        - center: [0.00704344, 0.02879363, 0.13929272]
+          radius: 0.005
+        - center: [-0.00800252,  0.0287936 ,  0.14275843]
+          radius: 0.005
+        - center: [-0.00184853,  0.0287936 ,  0.14275843]
+          radius: 0.005
+        - center: [0.00411981, 0.02879363, 0.14275843]
+          radius: 0.005
+        - center: [0.00704344, 0.0287936 , 0.14275843]
+          radius: 0.005
+        - center: [-0.00800253,  0.02879363,  0.14764392]
+          radius: 0.005
+        - center: [-0.00184855,  0.02879363,  0.14764392]
+          radius: 0.005
+        - center: [0.00411978, 0.0287936 , 0.14764386]
+          radius: 0.005
+        - center: [0.00704344, 0.02879363, 0.14764392]
+          radius: 0.005
+        - center: [-0.00800253,  0.02996138,  0.1289751 ]
+          radius: 0.005
+        - center: [-0.00184855,  0.02996141,  0.1289751 ]
+          radius: 0.005
+        - center: [0.00411978, 0.02996138, 0.12897503]
+          radius: 0.005
+        - center: [0.00704344, 0.02996141, 0.1289751 ]
+          radius: 0.005
+        - center: [-0.00800253,  0.03182682,  0.12428665]
+          radius: 0.005
+        - center: [-0.00184853,  0.03182682,  0.12428659]
+          radius: 0.005
+        - center: [0.00411981, 0.03182682, 0.12428665]
+          radius: 0.005
+        - center: [0.00704344, 0.03182682, 0.12428665]
+          radius: 0.005
+        - center: [-0.01444975,  0.03327817,  0.10798138]
+          radius: 0.005
+        - center: [-0.00800253,  0.03327817,  0.10798138]
+          radius: 0.005
+        - center: [-0.00184855,  0.03327817,  0.10798138]
+          radius: 0.005
+        - center: [0.00411978, 0.03327817, 0.10798132]
+          radius: 0.005
+        - center: [0.00704344, 0.03327817, 0.10798138]
+          radius: 0.005
+        - center: [-0.00800256,  0.03327817,  0.11373669]
+          radius: 0.005
+        - center: [-0.00184853,  0.03327817,  0.11373675]
+          radius: 0.005
+        - center: [0.00411983, 0.03327817, 0.11373669]
+          radius: 0.005
+        - center: [0.00704341, 0.03327817, 0.11373669]
+          radius: 0.005
+        - center: [-0.00800253,  0.03327817,  0.11853129]
+          radius: 0.005
+        - center: [-0.00184855,  0.03327817,  0.11853129]
+          radius: 0.005
+        - center: [0.0041198 , 0.03327817, 0.11853123]
+          radius: 0.005
+        - center: [0.00704344, 0.03327817, 0.11853129]
+          radius: 0.005
+        - center: [0.00065, 0.0, -0.02783]
+          radius: 0.0419
+      #tool0:
+
+    collision_sphere_buffer: 0.0
+    extra_collision_spheres: {}
+    self_collision_ignore: {
+      #"shoulder_link": ["tool0"],
+      "upper_arm_link": ["forearm_link", "shoulder_link"],
+      "forearm_link": ["wrist_1_link", "wrist_2_link"],
+      "wrist_1_link": ["wrist_2_link"],
+      "wrist_2_link": ["wrist_3_link"],
+      #"wrist_3_link": ["tool0"],
+      }
+    self_collision_buffer: {'upper_arm_link': 0, 
+      'forearm_link': 0, 
+      'wrist_1_link': 0, 
+      'wrist_2_link': 0,
+      'wrist_3_link' : 0,
+      #'tool0': 0.005,
+      } 
+      
+    use_global_cumul: True
+    mesh_link_names:  ['shoulder_link','upper_arm_link', 'forearm_link', 'wrist_1_link', 
+    'wrist_2_link' ,'wrist_3_link'] # List[str]
+
+    cspace:
+      joint_names: ['shoulder_pan_joint', 'shoulder_lift_joint', 'elbow_joint', 'wrist_1_joint', 'wrist_2_joint', 'wrist_3_joint']
+      retract_config:  [0.0, -2.2, 1.9, -1.383, -1.57, 0.00]
+      null_space_weight:  [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+      cspace_distance_weight: [1.0, 1.0, 1.0, 1.0, 1.0, 1.0]
+      max_jerk: 500.0
+      max_acceleration: 12.0
+      position_limit_clip: 0.1

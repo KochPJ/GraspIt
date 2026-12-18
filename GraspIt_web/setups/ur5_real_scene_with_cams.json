@@ -1,0 +1,46 @@
+{
+  "name": "ur5_real_scene_with_cams",
+  "robot": "ur5e",
+  "robot_yaw": 180.0,
+  "table_anchor": "center",
+  "table_offset": [
+    -0.358,
+    -0.202
+  ],
+  "home": {
+    "shoulder_pan_joint": -2.9593802796815853,
+    "shoulder_lift_joint": -1.87448361664191,
+    "elbow_joint": 1.8017033868337464,
+    "wrist_1_joint": -1.5168656529082718,
+    "wrist_2_joint": -1.546361717266976,
+    "wrist_3_joint": -2.9073694679721545,
+    "Slider_1": 0.0,
+    "Slider_2": 0.0
+  },
+  "finger_axis": "x",
+  "cameras": [
+    "cam94.json",
+    "cam96.json"
+  ],
+  "fixed_cameras": [
+    {
+      "name": "fixed_1",
+      "file": "cam12.json",
+      "position": [
+        0.87729,
+        0.45257,
+        0.6572
+      ],
+      "orientation_xyzw": [
+        -0.4655642185102894,
+        -0.7818093669384034,
+        0.36458217111485924,
+        0.19774709281163105
+      ],
+      "scatter": {
+        "position": 0.02,
+        "angle": 3.0
+      }
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+docker build -t container-registry.gitlab.cc-asp.fraunhofer.de/ipk_aut/robotvision/dockerimages/cameras/realsense/rs_humble:latest .

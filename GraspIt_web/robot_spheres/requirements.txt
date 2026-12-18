@@ -1,0 +1,4 @@
+# The API's packages (Python 3.11) - the same versions as grasp_sampler's API.
+fastapi==0.142.2
+uvicorn==0.54.0
+PyYAML==6.0.2

@@ -1,0 +1,24 @@
+# Start a live-detection process on the CirLog camera.
+#
+# The camera runs one detection pipeline at a time against a fixed region of its own
+# sensor frame. Starting is separate from reading results (see GetInstrumentDetections)
+# because the region is an operator decision made once, while results are polled.
+
+# Region of the camera's FULL sensor frame to detect in, normalised 0..1. The default is
+# the whole frame, which is rarely what you want: unbounded, the detector will happily
+# find the robot arm and the bench.
+float32 roi_x 0.0
+float32 roi_y 0.0
+float32 roi_width 1.0
+float32 roi_height 1.0
+
+# Stop a process this node already started before starting the new one. Without it a
+# second start is refused rather than leaving two pipelines competing for one sensor.
+bool restart true
+---
+bool success
+string message
+
+# Handle for the started process. Pass it to Get/Stop, or leave those empty to act on
+# whatever this node started last.
+string process_id

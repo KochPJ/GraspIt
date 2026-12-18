@@ -1,0 +1,23 @@
+{
+  "color": "/calib_data/flange2_calib/probe/cam_260322271196_1796749053448471811_color.png",
+  "depth": "/calib_data/flange2_calib/probe/cam_260322271196_1796749053448471811_depth.png",
+  "stamp": 1796749053.4479513,
+  "width": 1280,
+  "height": 720,
+  "frame_id": "cam_260322271196_color_optical_frame",
+  "depth_scale_m": 9.999999747378752e-05,
+  "intrinsics": {
+    "fx": 656.8572998046875,
+    "fy": 655.2067260742188,
+    "ppx": 633.6757202148438,
+    "ppy": 368.97833251953125,
+    "model": "distortion.inverse_brown_conrady",
+    "coeffs": [
+      -0.053210366517305374,
+      0.056505054235458374,
+      7.003355858614668e-05,
+      -0.0005414628540165722,
+      -0.01866406574845314
+    ]
+  }
+}

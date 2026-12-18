@@ -1,0 +1,20 @@
+# Build / install artifacts
+build/
+install/
+log/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+# Vite output, copied here by the Dockerfile / the container's npm run build
+data_acquisition/static/dist/
+
+# Runtime state written by the running node: tasks, containers, scene, bag annotations.
+# Machine-local, never shared between deployments.
+data/
+
+# Bags recorded by the standalone docker-compose.yml.
+rosbags/

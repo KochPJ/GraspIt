@@ -1,0 +1,711 @@
+# GraspIt: five services, one page - and, in the profile "registrierung", the real robot.
+#
+#   web            the page (React) behind nginx - the only port to open: http://<host>:${WEB_PORT}
+#   grasp_sampler  the grasp sampler and its API (reached through web only)
+#   graspsim       graspsim in Isaac Sim, its API and its WebRTC livestream (host network, GPU)
+#   demo_recorder  grasp demonstrations recorded from graspsim's grasps, in Isaac Sim as well (same image)
+#   robot_spheres  cuRobo's and graspsim's robot configs for the page's collision sphere editor (through web only)
+#
+#   registrierung  the backend of the Registrierung and "Demo-Aufnahme (Real)" pages (host network,
+#                  ROS 2), with the robot stack: recorder, realsense, spacenav, il_controller, gripper,
+#                  ur_driver, ur_servo, ur_move_group, ur_mover - profile "registrierung", on with
+#                  COMPOSE_PROFILES in .env (see below)
+#
+#   setups/        the robot setups (robot, place at the table, start joints) shared by
+#                  demo_recorder (writes them from the page) and graspsim (plans for them)
+#   test_sets/     graspsim's test sets (the tests after closing), written by graspsim from the
+#                  page's test editor; demo_recorder reads them (--tests, --min_stage)
+#
+#   /share         the same in grasp_sampler, graspsim and demo_recorder (.env):
+#                    /share           SCENES_DIR    the scene directories (scenes_3/scene_0/scene.yaml ...)
+#                    /share/assets    ASSETS_DIR    the models the scene.yaml files name
+#                    /share/textures  TEXTURES_DIR  images for the demo recorder's random textures
+#                    /share/demos     DEMOS_DIR     the demo recordings (demo_recorder only)
+#                  The scene_sampler's scene.yaml files name /share/assets/... and /share/<scenes>/...
+#                  as they are. Where SCENES_DIR has no assets/, textures/ or demos/ of its own,
+#                  Docker makes them there, empty, to mount the others onto.
+#
+#   cp .env.example .env           # once: paths and ports, see there
+#   docker compose up -d --build   # the first build of graspsim takes long (Isaac Sim + cuRobo)
+#   docker compose logs -f graspsim
+#   docker compose down
+
+name: graspit
+
+services:
+  web:
+    build: ./web
+    image: graspit_web:latest
+    container_name: graspit_web
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    environment:
+      # Filled into web/nginx/default.conf.template when the container starts.
+      - GRASPSIM_API_PORT=${GRASPSIM_API_PORT:-8300}
+      - DEMO_API_PORT=${DEMO_API_PORT:-8301}
+      - REGISTRIERUNG_API_PORT=${REGISTRIERUNG_API_PORT:-8302}
+    extra_hosts:
+      # graspsim, demo_recorder and registrierung live in the host's network: nginx reaches them
+      # through the host.
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      - grasp_sampler
+      - robot_spheres
+
+  grasp_sampler:
+    build: ./grasp_sampler
+    image: graspit_grasp_sampler:latest
+    container_name: graspit_grasp_sampler
+    init: true
+    restart: unless-stopped
+    # As the host user, so everything the sampler writes (grasps.hdf5, the updated scene.yaml,
+    # logs/) belongs to that user and not to root.
+    user: "${SAMPLER_UID:-1000}:${SAMPLER_GID:-1000}"
+    expose:
+      - "5050"
+    environment:
+      # Where /share's parts are on the host: a host path typed into the form is taken as the same
+      # directory under /share, and the form's hint names them.
+      - GSW_SCENES_HOST_DIR=${SCENES_DIR}
+      - GSW_ASSETS_HOST_DIR=${ASSETS_DIR}
+    volumes:
+      # Its working directory (GSW_WORK_DIR=/work): gripper/franka_gripper_conv.stl, assets/
+      # (ASSETS_DIR again) for relative file_paths in a scene.yaml, logs/<scene>.log.
+      - ./grasp_sampler/gripper:/work/gripper:ro
+      - ${ASSETS_DIR:?set ASSETS_DIR in .env - see .env.example}:/work/assets
+      - ./grasp_sampler/logs:/work/logs
+      # The share (see the top): written - grasps.hdf5 and the updated scene.yaml next to each
+      # scene, an .obj next to any .usd of the assets that has none.
+      - ${SCENES_DIR:?set SCENES_DIR in .env - see .env.example}:/share
+      - ${ASSETS_DIR}:/share/assets
+      - ${TEXTURES_DIR:-./demo_recorder/textures}:/share/textures:ro
+
+  robot_spheres:
+    build: ./robot_spheres
+    image: graspit_robot_spheres:latest
+    container_name: graspit_robot_spheres
+    init: true
+    restart: unless-stopped
+    # As the host user (like grasp_sampler): a saved config and its backup belong to that user.
+    user: "${SAMPLER_UID:-1000}:${SAMPLER_GID:-1000}"
+    expose:
+      - "5070"
+    environment:
+      # Only to name the files the page saves into as they are called on the host.
+      - CUROBO_CONTENT_HOST_DIR=${CUROBO_CONTENT_DIR}
+    volumes:
+      # cuRobo's robot configs and their sphere files (spheres/): read, and the spheres written back.
+      - ${CUROBO_CONTENT_DIR:?set CUROBO_CONTENT_DIR in .env - see .env.example}/configs/robot:/curobo/configs/robot
+      # The URDFs and meshes the configs name - only read.
+      - ${CUROBO_CONTENT_DIR}/assets:/curobo/assets:ro
+      # graspsim's own cuRobo configs (its Franka), where graspsim's container has them: its
+      # franka.yml names /graspsim/robot_configs/curobo as external_robot_configs_path.
+      - ./graspsim/robot_configs/curobo:/graspsim/robot_configs/curobo
+      # Each file as it was before a save.
+      - ./robot_spheres/backups:/backups
+      # Backups named in the host's local time.
+      - /etc/localtime:/etc/localtime:ro
+
+  graspsim:
+    # The image the graspsim/docker scripts build (graspsim/docker/build_docker.sh): Isaac Sim
+    # 2023.1.0-hotfix.1 with cuRobo. graspsim's code is mounted, not built in.
+    build:
+      context: ./graspsim/docker
+      dockerfile: dockerfile
+      args:
+        ISAAC_SIM_VERSION: 2023.1.0-hotfix.1
+    image: graspsim:latest
+    container_name: graspit_graspsim
+    init: true
+    restart: unless-stopped
+    # The WebRTC livestream announces the host's own addresses to the browser and sends its media
+    # on a range of ports - as with docker run --network=host in the graspsim/docker scripts.
+    # The API listens on GRASPSIM_API_PORT, Kit's page for the stream on 8211.
+    network_mode: host
+    # Every GPU of the host: each run picks one (graspsim.py --gpu, the page offers them all),
+    # GRASPSIM_GPU unless told otherwise.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    # A run gets SIGINT first; Kit can take a while to close.
+    stop_grace_period: 30s
+    working_dir: /graspsim
+    # Isaac Sim's Python directly (not python.sh, a shell that would swallow the stop signal); the
+    # API starts each run through python.sh, as the docker scripts do.
+    entrypoint: ["/isaac-sim/kit/python/bin/python3", "-u", "/graspsim/api/server.py"]
+    environment:
+      - GRASPSIM_API_PORT=${GRASPSIM_API_PORT:-8300}
+      - GRASPSIM_STREAM_HOST=${GRASPSIM_STREAM_HOST:-}
+      # --gpu's default (nvidia-smi index)
+      - GRASPSIM_GPU=${GRASPSIM_GPU:-0}
+      # The container runs as root: no root-owned __pycache__ in the mounted graspsim/.
+      - PYTHONDONTWRITEBYTECODE=1
+      # The NVIDIA driver's shader cache (kit/cache/nv_shadercache below) - on, and without the
+      # driver's default size limit: one entry for one driver is ~500 MB, and the folder keeps
+      # the old drivers' too. Over the limit the driver stores nothing, and every run compiles
+      # the RTX shaders anew (3-5 minutes before "app ready").
+      - __GL_SHADER_DISK_CACHE=1
+      - __GL_SHADER_DISK_CACHE_SIZE=10737418240
+      - __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1
+      - ACCEPT_EULA=${ACCEPT_EULA:-}
+      - PRIVACY_CONSENT=${PRIVACY_CONSENT:-}
+      - PRIVACY_USERID=${PRIVACY_USERID:-}
+      - OMNI_USER=${OMNI_USER:-}
+      - OMNI_PASS=${OMNI_PASS:-}
+      # Where Isaac takes the robots' USDs from (graspsim/assets_root.py); empty: a local Nucleus,
+      # else NVIDIA's cloud.
+      - OMNI_SERVER=${OMNI_SERVER:-}
+      # Only for --no-headless without livestream: a window on the host's X server (xhost +local:).
+      - DISPLAY=${DISPLAY:-}
+      # Who a test set saved from the page belongs to (the host user): the container runs as root.
+      - SETUPS_UID=${SAMPLER_UID:-1000}
+      - SETUPS_GID=${SAMPLER_GID:-1000}
+    volumes:
+      # graspsim's code, robot_configs/ and api/ - mounted: a change needs only a new run.
+      - ./graspsim:/graspsim
+      # The setups saved from the demo recorder's page (--setup): read only, the page writes them
+      # through demo_recorder.
+      - ./setups:/setups:ro
+      # The cameras a setup names (graspsim/camera_mount.py), the demo recorder's files.
+      - ./demo_recorder/cameras:/demo_recorder/cameras:ro
+      # The test sets (--tests): written by the page's test editor through this API.
+      - ./test_sets:/test_sets
+      # The share (see the top), as grasp_sampler's: the scene directories (default -sp
+      # /share/scenes), written - graspsim's dataset*.json and trajectorys*.json next to each
+      # scene.yaml; the assets and textures only read.
+      - ${SCENES_DIR:?set SCENES_DIR in .env - see .env.example}:/share
+      - ${ASSETS_DIR:?set ASSETS_DIR in .env - see .env.example}:/share/assets:ro
+      - ${TEXTURES_DIR:-./demo_recorder/textures}:/share/textures:ro
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      # NVIDIA's EGL vendor file, which the container toolkit does not mount: without it NVIDIA's
+      # Vulkan driver does not start unless an X server lets the container in (DISPLAY), Vulkan
+      # sees no GPU and Isaac Sim hangs after "app ready" ("activeGpu index ... higher than the
+      # available GPUs" in the Kit log).
+      - ./graspsim/docker/10_nvidia.json:/usr/share/glvnd/egl_vendor.d/10_nvidia.json:ro
+      # Isaac Sim's caches - the same as the graspsim/docker scripts use, so the shaders compiled
+      # there are not compiled again (that alone takes minutes).
+      - ${ISAAC_CACHE_DIR:?set ISAAC_CACHE_DIR in .env - see .env.example}/kit/cache/Kit:/isaac-sim/kit/cache:rw
+      - ${ISAAC_CACHE_DIR}/cache/ov:/root/.cache/ov:rw
+      - ${ISAAC_CACHE_DIR}/cache/pip:/root/.cache/pip:rw
+      - ${ISAAC_CACHE_DIR}/cache/glcache:/root/.cache/nvidia/GLCache:rw
+      - ${ISAAC_CACHE_DIR}/cache/computecache:/root/.nv/ComputeCache:rw
+      - ${ISAAC_CACHE_DIR}/logs:/root/.nvidia-omniverse/logs:rw
+      - ${ISAAC_CACHE_DIR}/config:/root/.nvidia-omniverse/config:rw
+      - ${ISAAC_CACHE_DIR}/data:/root/.local/share/ov/data:rw
+      - ${ISAAC_CACHE_DIR}/documents:/root/Documents:rw
+
+  demo_recorder:
+    # graspsim's image (Isaac Sim 2023.1.0-hotfix.1); built here too, so that this service does not
+    # depend on graspsim having been built first - the second build comes from the cache.
+    build:
+      context: ./graspsim/docker
+      dockerfile: dockerfile
+      args:
+        ISAAC_SIM_VERSION: 2023.1.0-hotfix.1
+    image: graspsim:latest
+    container_name: graspit_demo_recorder
+    init: true
+    restart: unless-stopped
+    # As graspsim: the livestream needs the host's network. The API listens on DEMO_API_PORT;
+    # the stream's ports are the same as graspsim's - only one of the two can stream at a time.
+    network_mode: host
+    # Every GPU of the host, as graspsim: each start picks one (demo_setup.py --gpu, the page
+    # offers them all), GRASPSIM_GPU unless told otherwise.
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    stop_grace_period: 30s
+    working_dir: /demo_recorder
+    entrypoint: ["/isaac-sim/kit/python/bin/python3", "-u", "/demo_recorder/api/server.py"]
+    environment:
+      - DEMO_API_PORT=${DEMO_API_PORT:-8301}
+      - DEMO_STREAM_HOST=${GRASPSIM_STREAM_HOST:-}
+      # --gpu's default (nvidia-smi index)
+      - GRASPSIM_GPU=${GRASPSIM_GPU:-0}
+      # A setup saved from the page and a recording belong to the host user, not to root.
+      - SETUPS_UID=${SAMPLER_UID:-1000}
+      - SETUPS_GID=${SAMPLER_GID:-1000}
+      # The texture images below (--textures; the page puts it in when there are images in it)
+      - DEMO_TEXTURES_DIR=/share/textures
+      - PYTHONDONTWRITEBYTECODE=1
+      # The shader cache as graspsim's (see there) - the same folder.
+      - __GL_SHADER_DISK_CACHE=1
+      - __GL_SHADER_DISK_CACHE_SIZE=10737418240
+      - __GL_SHADER_DISK_CACHE_SKIP_CLEANUP=1
+      - ACCEPT_EULA=${ACCEPT_EULA:-}
+      - PRIVACY_CONSENT=${PRIVACY_CONSENT:-}
+      - PRIVACY_USERID=${PRIVACY_USERID:-}
+      - OMNI_USER=${OMNI_USER:-}
+      - OMNI_PASS=${OMNI_PASS:-}
+      - OMNI_SERVER=${OMNI_SERVER:-}
+      - DISPLAY=${DISPLAY:-}
+    volumes:
+      # demo_setup.py and api/ - mounted: a change needs only a new start.
+      - ./demo_recorder:/demo_recorder
+      # graspsim, only read: the robots collide with graspsim's cuRobo configs - its robot.py names
+      # them (the API reads them out for the page's sphere editor), its robot_configs/curobo/ holds
+      # its own Franka and UR5e configs - and the setups are graspsim's (setups.py, placement.py).
+      - ./graspsim:/graspsim:ro
+      # The setups (setups/<name>.json): written by the page's placement view through this API,
+      # read by graspsim (--setup) and demo_setup.py (--setup).
+      - ./setups:/setups
+      # graspsim's test sets (--tests: whose results are recorded, --min_stage one of its tests).
+      - ./test_sets:/test_sets:ro
+      # The share (see the top), as grasp_sampler's and graspsim's: the scene directories with
+      # graspsim's results (writable only so that Docker can make the mount points below), the
+      # assets and the texture images (--textures; without TEXTURES_DIR demo_recorder/textures/,
+      # empty - the objects keep their own materials) only read; the recordings written
+      # (--output_dir, /share/demos by default) as the host user (SETUPS_UID).
+      - ${SCENES_DIR:?set SCENES_DIR in .env - see .env.example}:/share
+      - ${ASSETS_DIR:?set ASSETS_DIR in .env - see .env.example}:/share/assets:ro
+      - ${TEXTURES_DIR:-./demo_recorder/textures}:/share/textures:ro
+      - ${DEMOS_DIR:?set DEMOS_DIR in .env - see .env.example}:/share/demos
+      # The real cell's bags (Demo-Aufnahme (Real)) for the page's episode view, writable to move one
+      # to their .trash/; and the registration's data: the grasp files those bags were recorded with,
+      # which name the registered scene.
+      - ${REAL_DEMOS_DIR:-./registrierung/rosbags}:/share/demos_real
+      - ${CALIB_DATA_DIR:-./registrierung/calib_data}:/calib_data:ro
+      - /tmp/.X11-unix:/tmp/.X11-unix:ro
+      # NVIDIA's EGL vendor file, which the container toolkit does not mount: without it NVIDIA's
+      # Vulkan driver does not start unless an X server lets the container in (DISPLAY), Vulkan
+      # sees no GPU and Isaac Sim hangs after "app ready" ("activeGpu index ... higher than the
+      # available GPUs" in the Kit log).
+      - ./graspsim/docker/10_nvidia.json:/usr/share/glvnd/egl_vendor.d/10_nvidia.json:ro
+      # Isaac Sim's caches, shared with graspsim.
+      - ${ISAAC_CACHE_DIR:?set ISAAC_CACHE_DIR in .env - see .env.example}/kit/cache/Kit:/isaac-sim/kit/cache:rw
+      - ${ISAAC_CACHE_DIR}/cache/ov:/root/.cache/ov:rw
+      - ${ISAAC_CACHE_DIR}/cache/pip:/root/.cache/pip:rw
+      - ${ISAAC_CACHE_DIR}/cache/glcache:/root/.cache/nvidia/GLCache:rw
+      - ${ISAAC_CACHE_DIR}/cache/computecache:/root/.nv/ComputeCache:rw
+      - ${ISAAC_CACHE_DIR}/logs:/root/.nvidia-omniverse/logs:rw
+      - ${ISAAC_CACHE_DIR}/config:/root/.nvidia-omniverse/config:rw
+      - ${ISAAC_CACHE_DIR}/data:/root/.local/share/ov/data:rw
+      - ${ISAAC_CACHE_DIR}/documents:/root/Documents:rw
+
+  # ---- Registrierung: the page's backend and the real robot around it ---------------------------
+  # What ran in ~/cali_demo for its "Kalibrierung" tab, copied to registrierung/ (data_acquisition,
+  # moveit_services, ur_robot, realsense, robotiq_hand_e_gripper, moveit_servo_il_controller,
+  # interfaces) - GraspIt_web's own copy since, with its own data and images: nothing here reads or
+  # needs ~/cali_demo. All of it in the profile "registrierung": .env switches it on with
+  # COMPOSE_PROFILES=registrierung, so `docker compose up -d` starts it on the robot PC and nowhere
+  # else. All in the host's network and one ROS domain (ROS_DOMAIN_ID), Cyclone DDS with
+  # registrierung/data_acquisition/cyclonedds.xml, which pins this PC's robot-network address.
+  #
+  # Only one robot stack at a time: ~/cali_demo, ~/demo and this one drive the same arm, cameras and
+  # gripper - stop the others first (cd ~/cali_demo && docker compose down).
+  #
+  # The images have names of their own (graspit_*), so a build in ~/cali_demo does not replace them.
+  # They were tagged from ~/cali_demo's builds (2026-12-09, `docker tag`); `--build` builds them
+  # from registrierung/ (graspit_realsense compiles librealsense with CUDA - slow).
+
+  # The page's backend: data_acquisition's api_server with only its calibration routes
+  # (/api/calib/*, calib_api.py) and the registration of a capture (registration_api.py), robot
+  # mode on, recording, annotation and demo off. web forwards /api/registrierung/* to it.
+  registrierung:
+    build:
+      context: ./registrierung/data_acquisition
+      dockerfile: Dockerfile
+    image: graspit_data_acquisition:latest
+    container_name: graspit_registrierung
+    profiles: [registrierung]
+    init: true
+    restart: unless-stopped
+    network_mode: host
+    ipc: host
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-61}
+      # Robot mode: moves via ur_mover / move_group, the gripper, Freedrive.
+      - DATA_ACQUIS_ROBOT=1
+      # Planner for the grasp moves' straight legs: LIN, PTP or OMPL.
+      - DATA_ACQUIS_MOTION_MODE=${DATA_ACQUIS_MOTION_MODE:-LIN}
+      # The streams the page offers, name=/topic - see .env.
+      - DATA_ACQUIS_CAMERAS=${DATA_ACQUIS_CAMERAS:-}
+      - LOG_LEVEL=warning
+      - DATA_ACQUIS_ANNOTATION=0
+      - DATA_ACQUIS_DEMO=0
+      - DATA_ACQUIS_POLICY=off
+      # The page's routes: trajectories, replay with photos, grasp poses (calib_api.py).
+      - DATA_ACQUIS_CALIB=1
+      # "Demo-Aufnahme (Real)": the recorder service's bags, where a grasp recording (calib_api
+      # /grasps/record) writes grasp.json into each and marks a failed grasp in its folder name.
+      - DATA_ACQUIS_BAG_ROOTS=recordings=Aufnahmen=/bags/recordings
+      - DATA_ACQUIS_CALIB_CAMERA=${DATA_ACQUIS_CALIB_CAMERA:-}
+      - DATA_ACQUIS_CALIB_SNAPSHOT=${DATA_ACQUIS_CALIB_SNAPSHOT:-}
+      - DATA_ACQUIS_CALIB_DIR=/calib_data
+      # "Objekte wählen": the object catalog, <label>/<label>.jpg, and who metadata.json names.
+      - DATA_ACQUIS_CALIB_LABELS=/labels
+      - DATA_ACQUIS_CALIB_LABELER=${USER:-}
+      # "Registrierung" on the page: a capture goes to RegistrationPipeline (SAM-6D, then Isaac
+      # Sim), started through the docker socket from its own compose file - outside this compose,
+      # as in ~/cali_demo. See registration_api.py.
+      - DATA_ACQUIS_REGISTRATION=${DATA_ACQUIS_REGISTRATION:-1}
+      - DATA_ACQUIS_REG_COMPOSE=${REG_PIPELINE_DIR:-${HOME}/RegistrationPipeline}/compose.yaml
+      - DATA_ACQUIS_REG_RUNS=${REG_CODE_DIR:-${HOME}/Registration}/Runs
+      - DATA_ACQUIS_REG_TEMPLATES=${REG_CODE_DIR:-${HOME}/Registration}/templates/objects
+      - DATA_ACQUIS_REG_DRIVE=${REG_DRIVE:-/mnt/data/GraspIt}
+      # After a run: the picked objects at the simulation's poses (T_sim) as a scene for the Grasp
+      # Sampler and graspsim, /share/real_scenes/scene_<k>/scene.yaml (+ registration_poses.yaml for
+      # graspsim's pendant export), the objects from /share/realassets_scaled. Written as the host
+      # user, as whom the sampler then writes its grasps.hdf5 there.
+      - DATA_ACQUIS_REG_REAL_SCENES=/share/real_scenes
+      - DATA_ACQUIS_REG_REAL_ASSETS=/share/realassets_scaled
+      - DATA_ACQUIS_REG_REAL_UID=${SAMPLER_UID:-1000}
+      - DATA_ACQUIS_REG_REAL_GID=${SAMPLER_GID:-1000}
+    volumes:
+      # The package and the interface packages robot mode imports - mounted, built by colcon on
+      # every start: a change needs only `docker compose restart registrierung`.
+      - ./registrierung/data_acquisition:/ros_ws/src/data_acquisition
+      - ./registrierung/moveit_services/interfaces/ur_move_interfaces:/ros_ws/src/ur_move_interfaces
+      - ./registrierung/robotiq_hand_e_gripper/robotiq_hand_e_gripper_interfaces:/ros_ws/src/robotiq_hand_e_gripper_interfaces
+      - ./registrierung/interfaces/steribot_interfaces:/ros_ws/src/steribot_interfaces
+      - ./registrierung/interfaces/grasp_transformer_msgs:/ros_ws/src/grasp_transformer_msgs
+      # trajectories/ and captures/<run>/ (photos + pose JSONs) - the same folder as realsense's,
+      # which writes each snapshot there.
+      - ${CALIB_DATA_DIR:-./registrierung/calib_data}:/calib_data
+      # "Objekte wählen": one image per object, only read.
+      - ${CALIB_LABELS_DIR:-./registrierung/labels}:/labels:ro
+      # The bags the recorder service writes (DATA_ACQUIS_BAG_ROOTS).
+      - ${REAL_DEMOS_DIR:-./registrierung/rosbags}:/bags/recordings
+      # The share (see the top), as grasp_sampler and graspsim see it: real_scenes/ is written,
+      # realassets_scaled/ only looked into - the scene.yaml names its paths as /share/...
+      - ${SCENES_DIR:?set SCENES_DIR in .env - see .env.example}:/share
+      - ./registrierung/data_acquisition/cyclonedds.xml:/etc/cyclonedds/cyclonedds.xml:ro
+      # Registration: the docker socket and the host's static compose binary, so this container can
+      # run the pipeline's compose file (registration_api only ever runs that file's two services).
+      - /var/run/docker.sock:/var/run/docker.sock
+      - /usr/libexec/docker/cli-plugins/docker-compose:/usr/local/bin/docker-compose:ro
+      # The pipeline's folders at the host's own paths, so compose resolves its file exactly as on
+      # the host. create_host_path: false - a missing folder is an error, not an empty directory
+      # Docker quietly makes.
+      - type: bind
+        source: ${REG_PIPELINE_DIR:-${HOME}/RegistrationPipeline}
+        target: ${REG_PIPELINE_DIR:-${HOME}/RegistrationPipeline}
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${REG_CODE_DIR:-${HOME}/Registration}
+        target: ${REG_CODE_DIR:-${HOME}/Registration}
+        read_only: true
+        bind:
+          create_host_path: false
+      # Where the drive with REG_DRIVE is mounted, rslave: mounted again after this container
+      # started, it shows up in here too. Written to: scenes/ on the drive.
+      - type: bind
+        source: ${REG_MEDIA_DIR:-/mnt/data}
+        target: ${REG_MEDIA_DIR:-/mnt/data}
+        bind:
+          propagation: rslave
+          create_host_path: false
+    working_dir: /ros_ws
+    command: >
+      bash -lc "source /opt/ros/humble/setup.bash && colcon build --packages-up-to data_acquisition
+      && source install/setup.bash && ros2 run data_acquisition api_server
+      --port ${REGISTRIERUNG_API_PORT:-8302} --ros-args -p tool_z_offset:=${UR_TCP_Z_M:-0.165}"
+
+  # "Demo-Aufnahme (Real)": recorder_node, the `ros2 bag record` of the page's tasks. The
+  # registrierung service tells it the task's topics and name (/recording_topics_select,
+  # /recording_task_select, on loading a task) and starts and stops it through its services
+  # (start_recording, stop_recording). Bags: REAL_DEMOS_DIR/<task>/bag_<stamp>/, as root.
+  # Same image and package as registrierung, built by colcon on every start into its own /ros_ws.
+  recorder:
+    image: graspit_data_acquisition:latest
+    container_name: graspit_recorder
+    profiles: [registrierung]
+    init: true
+    restart: unless-stopped
+    network_mode: host
+    ipc: host
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-61}
+    volumes:
+      - ./registrierung/data_acquisition:/ros_ws/src/data_acquisition
+      - ./registrierung/moveit_services/interfaces/ur_move_interfaces:/ros_ws/src/ur_move_interfaces
+      - ./registrierung/robotiq_hand_e_gripper/robotiq_hand_e_gripper_interfaces:/ros_ws/src/robotiq_hand_e_gripper_interfaces
+      - ./registrierung/interfaces/steribot_interfaces:/ros_ws/src/steribot_interfaces
+      - ./registrierung/interfaces/grasp_transformer_msgs:/ros_ws/src/grasp_transformer_msgs
+      - ./registrierung/data_acquisition/cyclonedds.xml:/etc/cyclonedds/cyclonedds.xml:ro
+      # recorder_node's bag_output_dir.
+      - ${REAL_DEMOS_DIR:-./registrierung/rosbags}:/tmp/ros2_bag_records
+    working_dir: /ros_ws
+    command: >
+      bash -lc "source /opt/ros/humble/setup.bash && colcon build --packages-up-to data_acquisition
+      && source install/setup.bash && ros2 run data_acquisition recorder"
+
+  # The RealSense cameras: /<ns>/<cam>/color/image_raw/compressed per camera, the uncropped preview
+  # (/<ns>/<cam>/preview/..., PREVIEW_WIDTH) and the snapshot service (/<ns>/<cam>/snapshot: one
+  # full-resolution lossless frame into SNAPSHOT_DIR). The cameras are set in CAMERA_CONFIGS at the
+  # bottom of registrierung/realsense/humble/src/main_multicam.py; it runs under watchmedo, so an
+  # edit there restarts them.
+  realsense:
+    build:
+      context: ./registrierung/realsense/humble
+      # CUDA base, librealsense built with -DBUILD_WITH_CUDA=ON.
+      dockerfile: Dockerfile.acceleration
+      network: host
+    image: graspit_realsense:latest
+    container_name: graspit_realsense
+    profiles: [registrierung]
+    network_mode: host
+    pid: host
+    ipc: host
+    runtime: nvidia
+    privileged: true
+    restart: unless-stopped
+    stdin_open: true
+    tty: true
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-61}
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - CYCLONEDDS_URI=file:///etc/cyclonedds/cyclonedds.xml
+      - PREVIEW_WIDTH=${CALIB_PREVIEW_WIDTH:-640}
+      - SNAPSHOT_DIR=/calib_data/.snapshots
+    volumes:
+      - ./registrierung/realsense/humble/src:/realsense/src
+      - ${CALIB_DATA_DIR:-./registrierung/calib_data}:/calib_data
+      - ./registrierung/data_acquisition/cyclonedds.xml:/etc/cyclonedds/cyclonedds.xml:ro
+      # The host's /dev, live: librealsense opens the cameras through the kernel's /dev/video*
+      # and /dev/media* nodes, and a camera plugged in after the start gets new ones - a
+      # container sees only the nodes that existed when it started (privileged copies them
+      # once), so with /dev/bus/usb alone it needed a restart for each new camera.
+      # main_multicam.py starts a camera's process as soon as the camera is there.
+      - /dev:/dev
+    working_dir: /realsense
+    # No `command`: the image's own CMD is ./src/run_camera.sh.
+
+  # The cameras' calibrated poses (calib_data/camera_calibration.json) on /tf_static, which the
+  # recorder writes into every bag. A new calibration file is picked up without a restart.
+  camera_tf:
+    image: graspit_data_acquisition:latest
+    container_name: graspit_camera_tf
+    profiles: [registrierung]
+    init: true
+    restart: unless-stopped
+    network_mode: host
+    ipc: host
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-61}
+    volumes:
+      - ./registrierung/realsense/camera_tf.py:/camera_tf.py:ro
+      # The directory, not the file: a calibration that replaces the file is seen as well.
+      - ${CALIB_DATA_DIR:-./registrierung/calib_data}:/calib_data:ro
+      - ./registrierung/data_acquisition/cyclonedds.xml:/etc/cyclonedds/cyclonedds.xml:ro
+    command: >
+      bash -lc "source /opt/ros/humble/setup.bash
+      && exec python3 -u /camera_tf.py /calib_data/camera_calibration.json"
+
+  # The SpaceMouse (spacenavd's socket on the host) as /spacenav/joy and twist, for il_controller
+  # and the gripper's buttons.
+  spacenav:
+    build:
+      context: ./registrierung/data_acquisition
+      dockerfile: Dockerfile
+    image: graspit_spacenav:latest
+    container_name: graspit_spacenav
+    profiles: [registrierung]
+    init: true
+    network_mode: host
+    ipc: host
+    restart: unless-stopped
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-61}
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - CYCLONEDDS_URI=file:///etc/cyclonedds/cyclonedds.xml
+    volumes:
+      - /var/run/spnav.sock:/var/run/spnav.sock
+      - /dev:/dev
+      - /tmp/.X11-unix:/tmp/.X11-unix
+      - ./registrierung/data_acquisition/cyclonedds.xml:/etc/cyclonedds/cyclonedds.xml:ro
+    command: >
+      bash -lc "source /opt/ros/humble/setup.bash &&
+      ros2 run spacenav spacenav_node --ros-args -p use_twist_stamped:=true"
+
+  # The SpaceMouse teleop controller (MoveIt Servo commands). Its z_alignment_threshold is the
+  # page's "Aufricht-Grenze" (GET/POST /api/calib/alignment).
+  il_controller:
+    build:
+      context: ./registrierung/moveit_servo_il_controller
+      dockerfile: Dockerfile
+      network: host
+    image: graspit_il_controller:latest
+    container_name: graspit_il_controller
+    profiles: [registrierung]
+    network_mode: host
+    privileged: true
+    pid: host
+    ipc: host
+    restart: unless-stopped
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-61}
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - CYCLONEDDS_URI=file:///etc/cyclonedds/cyclonedds.xml
+    volumes:
+      # Mounted and built on every start: edit, then `docker compose restart il_controller`.
+      - ./registrierung/moveit_servo_il_controller/src:/ros2_ws/src
+      - ./registrierung/data_acquisition/cyclonedds.xml:/etc/cyclonedds/cyclonedds.xml:ro
+    tty: true
+    stdin_open: true
+    working_dir: /ros2_ws
+    command: >
+      bash -lc "source /opt/ros/humble/setup.bash && colcon build
+      && source install/setup.bash && ros2 run robot_controller robot_controller_node && bash"
+
+  # Robotiq Hand-E, over TCP through the Robotiq URCap on the UR controller (no USB), plus the
+  # SpaceMouse buttons: 0 opens, 1 closes. Services /robotiq_gripper/open, /close, /activate.
+  # No second driver on the same URCap socket (adabot_hand_e_gripper's run.sh, gurken_moveit's
+  # listener): two of them fight over the gripper.
+  gripper:
+    build:
+      context: ./registrierung/robotiq_hand_e_gripper
+      dockerfile: Dockerfile
+    image: graspit_gripper:latest
+    container_name: graspit_gripper
+    profiles: [registrierung]
+    network_mode: host
+    ipc: host
+    init: true
+    restart: unless-stopped
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-61}
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - CYCLONEDDS_URI=file:///etc/cyclonedds/cyclonedds.xml
+      # Raw positions: 0 = fully open, 255 = fully closed. Live: ros2 param set /robotiq_gripper ...
+      - GRIPPER_OPEN_POSITION=0
+      - GRIPPER_CLOSE_POSITION=255
+      - GRIPPER_SPEED=16          # 0..255
+      - GRIPPER_FORCE=1           # 0..255
+      - GRIPPER_HOST=${UR_ROBOT_IP:-192.168.1.180}    # the UR controller with the Robotiq URCap
+      - GRIPPER_PORT=63352
+      - GRIPPER_JOY_TOPIC=/spacenav/joy
+      - GRIPPER_OPEN_BUTTON=0
+      - GRIPPER_CLOSE_BUTTON=1
+      - GRIPPER_USE_SPACENAV=true
+    volumes:
+      - ./registrierung/data_acquisition/cyclonedds.xml:/etc/cyclonedds/cyclonedds.xml:ro
+    # No `command`: the image's CMD launches hand_e_gripper.launch.py.
+    depends_on:
+      - spacenav
+
+  # UR5e driver (ur_robot_driver) with the gripper description, the robot's calibration file and
+  # the camera TF. The robot connects back to this PC: the External Control URCap on the teach
+  # pendant must have this PC's robot-network address as Host IP, and the robot program must be
+  # playing. Only one driver may run at a time.
+  ur_driver:
+    build:
+      # Context registrierung/: the image also builds ur_move_interfaces from moveit_services.
+      context: ./registrierung
+      dockerfile: ur_robot/Dockerfile
+      network: host
+    image: graspit_ur_robot:latest
+    container_name: graspit_ur_driver
+    profiles: [registrierung]
+    network_mode: host
+    ipc: host
+    init: true
+    restart: unless-stopped
+    # ros2_control with real-time priority (it warns otherwise).
+    cap_add:
+      - SYS_NICE
+    ulimits:
+      rtprio: 99
+      memlock: -1
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-61}
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - CYCLONEDDS_URI=file:///etc/cyclonedds/cyclonedds.xml
+      - UR_ROBOT_IP=${UR_ROBOT_IP:-192.168.1.180}
+    volumes:
+      - ./registrierung/data_acquisition/cyclonedds.xml:/etc/cyclonedds/cyclonedds.xml:ro
+    command: >
+      bash -c "ros2 launch ur_gripper_description ur_gripper_launch.py
+      robot_ip:=$${UR_ROBOT_IP} launch_rviz:=false"
+
+  # MoveIt Servo only (no move_group): /servo_node/delta_twist_cmds from il_controller into
+  # trajectories for scaled_joint_trajectory_controller. Settings:
+  # registrierung/ur_robot/config/ur_servo.yaml (mounted - edit, then restart ur_servo).
+  ur_servo:
+    image: graspit_ur_robot:latest
+    container_name: graspit_ur_servo
+    profiles: [registrierung]
+    network_mode: host
+    ipc: host
+    init: true
+    restart: unless-stopped
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-61}
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - CYCLONEDDS_URI=file:///etc/cyclonedds/cyclonedds.xml
+    volumes:
+      - ./registrierung/ur_robot/config/ur_servo.yaml:/ros2_ws/config/ur_servo.yaml:ro
+      - ./registrierung/data_acquisition/cyclonedds.xml:/etc/cyclonedds/cyclonedds.xml:ro
+    command: ros2 launch ur_gripper_description ur_servo.launch.py
+    depends_on:
+      - ur_driver
+
+  # MoveIt move_group with OMPL + Pilz (PTP/LIN), for planned moves to fixed points. Executes on
+  # passthrough_trajectory_controller; ur_mover switches the controllers around each move.
+  ur_move_group:
+    image: graspit_ur_robot:latest
+    container_name: graspit_ur_move_group
+    profiles: [registrierung]
+    network_mode: host
+    ipc: host
+    init: true
+    restart: unless-stopped
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-61}
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - CYCLONEDDS_URI=file:///etc/cyclonedds/cyclonedds.xml
+    volumes:
+      - ./registrierung/data_acquisition/cyclonedds.xml:/etc/cyclonedds/cyclonedds.xml:ro
+    command: ros2 launch ur5e_moveit_config ur_moveit_pilz.launch.py ur_type:=ur5e
+    depends_on:
+      - ur_driver
+
+  # ur_mover: /move_to_pose, /move_joints, /get_tcp_pose, /stop_motion, /resume_motion and
+  # Freedrive (/set_freedrive, /ur_mover/freedrive) - what the registrierung backend calls. A thin
+  # client of move_group. Mounted: edit, then `docker compose restart ur_mover`.
+  ur_mover:
+    image: graspit_ur_robot:latest
+    container_name: graspit_ur_mover
+    profiles: [registrierung]
+    network_mode: host
+    ipc: host
+    init: true
+    restart: unless-stopped
+    environment:
+      - ROS_LOCALHOST_ONLY=0
+      - ROS_DOMAIN_ID=${ROS_DOMAIN_ID:-61}
+      - RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
+      - CYCLONEDDS_URI=file:///etc/cyclonedds/cyclonedds.xml
+    volumes:
+      - ./registrierung/moveit_services/ur_mover.py:/moveit_services/ur_mover.py:ro
+      - ./registrierung/moveit_services/main.py:/moveit_services/main.py:ro
+      - ./registrierung/ur_robot/config/ur_mover.yaml:/moveit_services/config/ur_mover.yaml:ro
+      - ./registrierung/data_acquisition/cyclonedds.xml:/etc/cyclonedds/cyclonedds.xml:ro
+    # tcp_xyz from UR_TCP_Z_M, the same as the registrierung backend's tool_z_offset.
+    command: >
+      python3 /moveit_services/ur_mover.py --ros-args
+      --params-file /moveit_services/config/ur_mover.yaml
+      -p "tcp_xyz:=[0.0, 0.0, ${UR_TCP_Z_M:-0.165}]"
+    depends_on:
+      - ur_move_group

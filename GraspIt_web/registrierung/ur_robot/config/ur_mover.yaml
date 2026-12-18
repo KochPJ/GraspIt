@@ -1,0 +1,14 @@
+# ur_mover parameters for the demo UR5e (moveit_services/ur_mover.py).
+/**:
+  ros__parameters:
+    # Pendant coordinates (Base frame) are accepted as-is; ur_mover converts base -> base_link.
+    pose_frame: base
+    # Flange (tool0) -> TCP (the pendant's Installation -> General -> TCP entry).
+    # tcp_xyz is set on the command line from UR_TCP_Z_M in .env (see docker-compose.yml),
+    # so ur_mover and the GUI always use the same value.
+    tcp_rotvec: [0.0, 0.0, 0.0]
+    velocity_scaling: 0.15
+    # Hand the arm to servo via stop/start, not pause/unpause: after unpause, servo's
+    # smoothing filter still holds the pre-move pose and snaps the arm back there.
+    servo_pause_service: /servo_node/stop_servo
+    servo_resume_service: /servo_node/start_servo

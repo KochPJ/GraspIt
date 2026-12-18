@@ -1,0 +1,21 @@
+{
+  "name": "ur5_real_scene2",
+  "robot": "ur5e",
+  "robot_yaw": 180.0,
+  "table_anchor": "center",
+  "table_offset": [
+    -0.358,
+    -0.202
+  ],
+  "finger_axis": "x",
+  "home": {
+    "shoulder_pan_joint": -2.9593802796815853,
+    "shoulder_lift_joint": -1.87448361664191,
+    "elbow_joint": 1.8017033868337464,
+    "wrist_1_joint": -1.5168656529082718,
+    "wrist_2_joint": -1.546361717266976,
+    "wrist_3_joint": -2.9073694679721545,
+    "Slider_1": 0.0,
+    "Slider_2": 0.0
+  }
+}

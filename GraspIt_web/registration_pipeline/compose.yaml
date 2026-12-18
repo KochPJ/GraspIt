@@ -1,0 +1,67 @@
+# The RegistrationPipeline: SAM-6D registration of one scene, then the Isaac Sim check.
+# Copy of ~/RegistrationPipeline/compose.yaml (2026-12-18), with its fixed host paths replaced:
+# relative paths are this folder (registration/, simulation/, isaac-sim-cache/), the data paths
+# come from .env next to this file (see .env.example). The registrierung backend runs it with
+# nothing but INDEX and PRIVACY_EMAIL in its environment, so everything else must be in .env.
+services:
+  registration:
+    image: custom-sam6d:latest
+    gpus: all
+    command: ["/workspace/run_registration.sh"]
+    restart: "no"
+
+    environment:
+      INDEX: "${INDEX:?Set INDEX before running Compose}"
+      DISPLAY: "${DISPLAY:-}"
+
+    volumes:
+      - ./registration:/workspace
+      - /tmp/.X11-unix:/tmp/.X11-unix:rw
+
+      # Shared directories.
+      - ./registration/Runs:/Runs
+      - ${REG_DRIVE:?set REG_DRIVE in registration_pipeline/.env - see .env.example}/realassets_scaled:/realassets_scaled
+      - ${REG_DRIVE}/scenes:/scenes
+
+  simulation:
+    image: isaac-sim-docker:latest
+    user : "0:0"
+    gpus: all
+    network_mode: host
+    working_dir: /workspace
+    entrypoint: ["/bin/bash"]
+    command: ["./run_simulation.sh"]
+    restart: "no"
+
+    depends_on:
+      registration:
+        condition: service_completed_successfully
+
+    environment:
+      ACCEPT_EULA: "Y"
+      PRIVACY_CONSENT: "Y"
+      PRIVACY_USERID: "${PRIVACY_EMAIL:-}"
+      INDEX: "${INDEX:?Set INDEX before running Compose}"
+      # The NVIDIA driver's shader cache (nv_shadercache below) without its default size limit:
+      # once the folder is over it (an entry per driver version), the driver stores nothing.
+      __GL_SHADER_DISK_CACHE: "1"
+      __GL_SHADER_DISK_CACHE_SIZE: "10737418240"
+      __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: "1"
+
+    volumes:
+      - ./simulation:/workspace
+
+      # Same shared directories.
+      - ./registration/Runs:/Runs
+      - ${REG_DRIVE:?set REG_DRIVE in registration_pipeline/.env - see .env.example}/realassets_scaled:/realassets_scaled
+      - ${REG_DRIVE}/scenes:/scenes
+      # The table models (<name>/<name>.usd) the simulation puts the objects on.
+      - ${REG_TABLE_ASSETS_DIR:?set REG_TABLE_ASSETS_DIR in registration_pipeline/.env - see .env.example}:/assets
+
+      # Isaac Sim's caches, kept between runs: each run is a new container, and without them
+      # the RTX shaders are compiled anew every time (about 2 minutes). Isaac Sim 6.0 only.
+      - ./isaac-sim-cache/nv_shadercache:/isaac-sim/kit/cache/nv_shadercache
+      - ./isaac-sim-cache/DerivedDataCache:/isaac-sim/kit/cache/DerivedDataCache
+      - ./isaac-sim-cache/ov:/root/.cache/ov
+      - ./isaac-sim-cache/computecache:/root/.nv/ComputeCache
+      - ./isaac-sim-cache/warp:/root/.cache/warp

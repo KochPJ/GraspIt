@@ -1,0 +1,55 @@
+# local settings, see .env.example
+.env
+# runtime output of the sampler
+grasp_sampler/logs/*
+!grasp_sampler/logs/.gitkeep
+# robot configs as they were before each save in the sphere editor
+robot_spheres/backups/*
+!robot_spheres/backups/.gitkeep
+# web build output and packages (built inside the image)
+web/node_modules/
+web/dist/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# ---- data, not code: stays on this machine or the data drive ------------------------------------
+# the sampler's old sample data - the scenes and models live in SCENES_DIR and ASSETS_DIR
+grasp_sampler/assets/
+grasp_sampler/scenes/
+grasp_sampler/demos/
+# registration: captures, calibration photos, the object catalog's photos, real demo bags.
+# The calibrations (*.json), trajectories/ and the calibration scripts stay in git.
+registrierung/calib_data/captures/
+registrierung/calib_data/.snapshots/
+registrierung/calib_data/**/*.png
+registrierung/calib_data/**/*.npz
+registrierung/labels/
+registrierung/rosbags/*
+!registrierung/rosbags/.gitkeep
+# Robotiq's own manuals (PDFs from robotiq.com)
+registrierung/robotiq_hand_e_gripper/doku/
+# throwaway setups and cameras
+setups/tmp_*
+demo_recorder/cameras/tmp_*
+
+# ---- registration_pipeline: only its code is in git ---------------------------------------------
+# runs, the object templates (rendered from realassets_scaled), the model weights (download
+# scripts), local scene data, Isaac Sim's caches and outputs
+registration_pipeline/registration/Runs/
+registration_pipeline/registration/Data/
+registration_pipeline/registration/scenes/
+registration_pipeline/registration/templates/
+registration_pipeline/registration/to_generate/
+registration_pipeline/registration/**/checkpoints/
+registration_pipeline/registration/**/Runs/
+registration_pipeline/registration/SAM-6D/
+registration_pipeline/registration/Instance_Segmentation_Model/Data/
+registration_pipeline/registration/Instance_Segmentation_Model/None/
+registration_pipeline/registration/Instance_Segmentation_Model/log/
+registration_pipeline/registration/Pose_Estimation_Model/model/pointnet2/build/
+registration_pipeline/registration/Pose_Estimation_Model/model/pointnet2/dist/
+registration_pipeline/registration/Pose_Estimation_Model/model/pointnet2/*.egg-info/
+registration_pipeline/simulation/logs/
+registration_pipeline/simulation/outputs/
+registration_pipeline/isaac-sim-cache/

@@ -1,0 +1,52 @@
+{
+  "source": {
+    "calibration": "cam45_intrinsics.yaml, extrinsics.yaml (2026-11-13, bag_20261113_081330)",
+    "image": "448x448 crop of the 1280x720 color image, as the robot publishes it",
+    "intrinsics_rms_px": 0.198,
+    "hand_eye": "urdf origin tool0 -> optical frame (the calibration's T_tool0_controller_cam moved by the pendant TCP, z 0.206)",
+    "collision": "a RealSense D405 as in realsense_1280x720.json (fx ~660 at 1280x720)"
+  },
+  "intrinsics": {
+    "width": 448,
+    "height": 448,
+    "fx": 658.2268174,
+    "fy": 658.0887528,
+    "ppx": 158.5539209,
+    "ppy": 303.1280598,
+    "model": "plumb_bob",
+    "coeffs": [
+      -0.03838213441,
+      0.08521696832,
+      -0.006025315729,
+      0.001612026242,
+      0
+    ]
+  },
+  "hand_eye": {
+    "position": [
+      -0.077218,
+      -0.009828,
+      0.076023
+    ],
+    "orientation_xyzw": [
+      0.12984075,
+      0.13287801,
+      0.70148496,
+      0.68804336
+    ]
+  },
+  "collision": {
+    "body_size": [
+      0.042,
+      0.042,
+      0.023
+    ],
+    "body_center": [
+      0.0,
+      0.0,
+      -0.0078
+    ],
+    "mount_width": 0.04,
+    "margin": 0.01
+  }
+}

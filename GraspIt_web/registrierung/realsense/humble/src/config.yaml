@@ -1,0 +1,17 @@
+depth_module:
+  #depth_profile: 848,480,30
+  depth_profile: 1280,720,5
+  enable_depth: true
+  align_depth: false
+  sync_depth: false
+  sensor_data: SENSOR_DATA
+rgb_camera:
+  color_profile: 1280,720,5
+  #color_profile: 848,480,30
+  enable_color: true
+  sensor_data: SENSOR_DATA
+  color_compression_rate: 95
+camera:
+  serial: "230422272745"
+  camera_name: rsd405
+  namespace: robi1

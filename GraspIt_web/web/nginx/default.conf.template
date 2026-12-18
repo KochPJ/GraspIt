@@ -1,0 +1,89 @@
+# The page and the five APIs behind one port. The official nginx image fills in
+# ${GRASPSIM_API_PORT}, ${DEMO_API_PORT} and ${REGISTRIERUNG_API_PORT} when the container starts (/etc/nginx/templates);
+# every other $name here is nginx's own.
+
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+
+    # Docker's own DNS: grasp_sampler and robot_spheres are looked up on each request (variables
+    # below), so a recreated container with a new address is found without restarting this one.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+
+    location /api/sampler/ {
+        set $sampler http://grasp_sampler:5050;
+        rewrite ^/api/sampler/(.*)$ /api/$1 break;
+        proxy_pass $sampler;
+        proxy_http_version 1.1;
+        # A large scene from the HDD takes a while to load and simplify the first time.
+        proxy_read_timeout 300s;
+    }
+
+    # cuRobo's robot configs for the sphere editor, the URDFs and meshes they name.
+    location /api/spheres/ {
+        set $spheres http://robot_spheres:5070;
+        rewrite ^/api/spheres/(.*)$ /api/$1 break;
+        proxy_pass $spheres;
+        proxy_http_version 1.1;
+    }
+
+    # graspsim shares the host's network (its livestream needs it), so it is reached through the
+    # host: host.docker.internal is the host-gateway entry from docker-compose.yml.
+    location /api/graspsim/ {
+        proxy_pass http://host.docker.internal:${GRASPSIM_API_PORT}/api/;
+        proxy_http_version 1.1;
+        proxy_connect_timeout 3s;
+    }
+
+    # demo_recorder, in the host's network as well.
+    location /api/demo/ {
+        proxy_pass http://host.docker.internal:${DEMO_API_PORT}/api/;
+        proxy_http_version 1.1;
+        proxy_connect_timeout 3s;
+        # The scene list reads every scene's trajectories the first time (scenes_5: some 40 s).
+        proxy_read_timeout 300s;
+    }
+
+    # registrierung (the Registrierung page: data_acquisition's api_server with its calibration
+    # routes), in the host's network too - ROS 2 / DDS with the robot stack.
+    location /api/registrierung/ {
+        proxy_pass http://host.docker.internal:${REGISTRIERUNG_API_PORT}/api/;
+        proxy_http_version 1.1;
+        proxy_connect_timeout 3s;
+        # The camera streams are MJPEG (multipart/x-mixed-replace): passed on frame by frame, not
+        # buffered, and kept open while the page shows them.
+        proxy_buffering off;
+        proxy_read_timeout 1h;
+    }
+
+    # The livestream player (public/livestream/index.html) runs Kit's WebRTC client, which wants its
+    # worker script next to the page and Kit's /streaming/* API on the page's own origin: both come
+    # from Kit's HTTP server in the graspsim container (graspsim_env.KIT_HTTP_PORT), while a run
+    # streams. The stream itself goes from the browser to the host directly (49100 and the media ports).
+    location /livestream/js/ {
+        proxy_pass http://host.docker.internal:8211/streaming/webrtc-demo/js/;
+        proxy_connect_timeout 3s;
+    }
+
+    location /streaming/ {
+        proxy_pass http://host.docker.internal:8211/streaming/;
+        proxy_http_version 1.1;
+        proxy_connect_timeout 3s;
+    }
+
+    location /livestream/ {
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/index.html =404;
+    }
+
+    # The built page: index.html revalidated on every load, the content-hashed bundles cached for
+    # good - otherwise a browser may keep an old index.html and with it an old bundle.
+    location /assets/ {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri /index.html;
+    }
+}

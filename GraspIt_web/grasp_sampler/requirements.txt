@@ -1,0 +1,6 @@
+# The API's own packages. The sampler's are in sampler/requirements.txt - the API imports and
+# runs the sampler, so it needs those too (Python 3.11).
+fastapi==0.142.2
+uvicorn[standard]==0.54.0
+# trimesh's quadric decimation, for the lighter meshes the browser is sent
+fast_simplification==0.2.0

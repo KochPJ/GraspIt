@@ -1,0 +1,80 @@
+<?xml version="1.0"?>
+<robot xmlns:xacro="http://ros.org/wiki/xacro">
+
+  <xacro:include filename="$(find mir_description)/urdf/include/common_properties.urdf.xacro" />
+
+  <xacro:macro name="hand_e_gripper_fingers" params="parent prefix finger_visual_mesh_path finger_collision_mesh_path">
+
+    <xacro:property name="finger_inner_screw_hole_x_offset" default="0.022014"/>
+    <xacro:property name="finger_inner_screw_hole_y_offset" default="0.01425"/>
+    <xacro:property name="finger_inner_screw_hole_z_offset" default="0.0015"/>
+
+    <!-- Attach left finger to gripper center -->
+    <joint name="${prefix}gripper_finger_left_joint" type="prismatic">
+      <origin xyz="${-finger_inner_screw_hole_x_offset} ${finger_inner_screw_hole_y_offset} ${finger_inner_screw_hole_z_offset}" rpy="0 0 0" />
+      <parent link="${parent}"/>
+      <child link="${prefix}gripper_finger_left"/>
+      <axis xyz="1 0 0"/>
+      <limit effort="130" lower="0" upper="0.025" velocity="0.15"/>
+    </joint>
+
+    <!-- Attach right finger to gripper center -->
+    <joint name="${prefix}gripper_finger_right_joint" type="prismatic">
+      <origin xyz="${finger_inner_screw_hole_x_offset} ${-finger_inner_screw_hole_y_offset} ${finger_inner_screw_hole_z_offset}" rpy="0 0 ${pi}" />
+      <parent link="${parent}"/>
+      <child link="${prefix}gripper_finger_right"/>
+      <axis xyz="1 0 0"/>
+      <limit effort="130" lower="0" upper="0.025" velocity="0.15"/>
+      <mimic joint="${prefix}gripper_finger_left_joint" multiplier="1" offset="0"/>
+    </joint>
+
+
+    <!-- LINK Left Finger -->
+    <link name="${prefix}gripper_finger_left"> 
+      <inertial>
+        <!-- This needs to be calculated and replaced! -->
+        <origin xyz="0 0 0" rpy="${0} ${0} ${0}" />
+        <mass value="0.001"/>
+        <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.001" />
+      </inertial>
+
+      <visual>
+        <geometry>
+          <mesh filename="${finger_visual_mesh_path}"/>
+        </geometry>
+        <xacro:insert_block name="material_silver" />
+      </visual>
+      <collision name="gripper_finger_left">
+        <geometry>
+          <mesh filename="${finger_collision_mesh_path}"/>
+        </geometry>
+      </collision>
+
+    </link>
+
+    <!-- LINK Right Finger -->
+    <link name="${prefix}gripper_finger_right"> 
+      <inertial>
+        <!-- This needs to be calculated and replaced! -->
+        <origin xyz="0 0 0" rpy="${0} ${0} ${0}" />
+        <mass value="0.001"/>
+        <inertia ixx="0.001" ixy="0" ixz="0" iyy="0.001" iyz="0" izz="0.001" />
+      </inertial>
+
+      <visual>
+        <geometry>
+          <mesh filename="${finger_visual_mesh_path}"/>
+        </geometry>
+        <xacro:insert_block name="material_silver" />
+      </visual>
+      <collision name="gripper_finger_right">
+        <geometry>
+          <mesh filename="${finger_collision_mesh_path}"/>
+        </geometry>
+      </collision>
+
+    </link>
+
+
+  </xacro:macro>
+</robot>

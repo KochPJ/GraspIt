@@ -1,0 +1,40 @@
+{
+  "name": "test-config",
+  "tests": [
+    {
+      "name": "lift",
+      "type": "lift",
+      "height": 0.2,
+      "shift_direction": "+x",
+      "shift_distance": 0.0,
+      "frame": "world",
+      "speed": 1.0
+    },
+    {
+      "name": "linear",
+      "type": "linear",
+      "direction": "+y",
+      "frame": "world",
+      "amplitude": 0.2,
+      "cycles": 1,
+      "speed": 1.0
+    },
+    {
+      "name": "pendulum",
+      "type": "pendulum",
+      "amplitude": 180.0,
+      "speed": 90.0,
+      "periods": 1,
+      "robots": {
+        "franka": {
+          "joint": "panda_joint6",
+          "center": 125.0024
+        },
+        "ur5e": {
+          "joint": "wrist_1_joint",
+          "center": null
+        }
+      }
+    }
+  ]
+}

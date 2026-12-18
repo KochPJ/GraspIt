@@ -1,0 +1,4 @@
+# Only what the Dockerfile copies. backups/ is mounted at run time, not baked in.
+*
+!requirements.txt
+!api/*.py

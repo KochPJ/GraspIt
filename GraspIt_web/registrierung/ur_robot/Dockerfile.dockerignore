@@ -1,0 +1,11 @@
+# Build context is ./modules; only send what the Dockerfile copies.
+*
+!ur_robot/cyclonedds.xml
+!ur_robot/entrypoint.sh
+!ur_robot/config
+!ur_robot/ur_gripper_description
+!ur_robot/ur5e_moveit_config
+!moveit_services/interfaces/ur_move_interfaces
+ur_robot/ur_gripper_description/build
+ur_robot/ur_gripper_description/install
+ur_robot/ur_gripper_description/log

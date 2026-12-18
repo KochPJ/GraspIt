@@ -1,0 +1,43 @@
+# Detect grasp rectangles in a camera image.
+#
+# Leave `image` at its default (empty) to make the node take a fresh picture
+# from the camera topic it is subscribed to; fill it in to run the detector
+# on an image you supply instead.
+sensor_msgs/Image image
+
+# Max number of grasp candidates to return. <= 0 -> use the node's default.
+int32 num_grasps 0
+
+# Minimum quality for a peak to count as a grasp. < 0 -> use node default.
+float32 q_threshold -1.0
+
+# Restrict detection to this rectangle of the source image. Everything outside
+# it is invisible to the detector, which is how you stop it locking onto
+# background clutter. Leave width/height at 0 to search the whole frame.
+#
+# The rectangle is in pixels of the source image, and results come back in
+# those same full-frame pixels regardless - the crop is an input-side concern
+# only, so the caller never has to add the offset back on.
+sensor_msgs/RegionOfInterest roi
+
+# Set false to skip rendering the debug overlay (saves a little bandwidth).
+bool return_annotated true
+---
+bool success
+string message
+
+# Stamp/frame_id of the image the grasps were detected in.
+std_msgs/Header header
+
+# The region actually searched, after clamping to the image bounds - the whole
+# frame when the request left it empty. Echoed back so a caller can tell what
+# it really got when it sent a rectangle that hung off the edge.
+sensor_msgs/RegionOfInterest roi
+
+# Detected grasps, best (highest quality) first. Empty if none passed the
+# quality threshold - that is still success=true.
+GraspRect[] grasps
+
+# Source image with the grasp rectangles drawn on it, empty when
+# `return_annotated` was false.
+sensor_msgs/Image annotated_image

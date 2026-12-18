@@ -1,0 +1,32 @@
+# Read the stored scene - detected objects and operator-defined containers.
+#
+# READ ONLY. There is deliberately no service to create or edit a container: containers are drawn
+# on the camera image by an operator, so the GUI (POST /api/scene/containers on the
+# data_acquisition backend) is the single write path. This service is for the rest of the system
+# to find out what is there.
+
+# True re-runs a full detection cycle - instrument detection plus a grasp pass per instrument,
+# plus a reprojection each - and returns the fresh result, which is also what a later caller with
+# refresh=false will then see. Expect SECONDS, not milliseconds: CirLog publishes at 0.5 Hz.
+#
+# refresh=true needs a detection process to already be running over a region (started once by
+# an operator through the GUI); it will not start one, because the region is what keeps the
+# detector off the bench and the robot's own arm and there is nothing here to guess it from. A
+# request that finds none fails with a message saying so.
+#
+# False returns the last stored scene at once. That is the right default: the scene is written on
+# every detection the operator triggers, so it is usually current already, and refreshing steals
+# the camera's single detection pipeline from whoever is using the GUI.
+bool refresh false
+
+# Only meaningful with refresh=true. True waits for the NEXT inference cycle to complete -
+# fresher, but costs a cycle. False takes the most recently finished one.
+bool wait_for_next true
+---
+bool success
+
+# On failure, why. On success, empty or a note (e.g. that some object could not be reprojected).
+string message
+
+# Meaningful only when success is true.
+SceneState scene

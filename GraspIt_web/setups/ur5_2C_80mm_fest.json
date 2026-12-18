@@ -1,0 +1,39 @@
+{
+  "name": "ur5_2C_80mm_fest",
+  "robot": "ur5e",
+  "robot_yaw": -15.0,
+  "table_anchor": "xmin",
+  "table_offset": [
+    -0.08,
+    0.0
+  ],
+  "home": {
+    "shoulder_pan_joint": -2.8147491593880534,
+    "shoulder_lift_joint": -1.35,
+    "elbow_joint": -1.95,
+    "wrist_1_joint": -1.412,
+    "wrist_2_joint": 1.5707963267948966,
+    "wrist_3_joint": -1.6,
+    "Slider_1": 0.0,
+    "Slider_2": 0.0
+  },
+  "finger_extension": 33,
+  "camera": "cam01.json",
+  "fixed_cameras": [
+    {
+      "name": "fixed_1",
+      "file": "realsense_1280x720.json",
+      "position": [
+        0.94,
+        0.0,
+        1.03
+      ],
+      "orientation_xyzw": [
+        -0.6897503994097409,
+        -0.6897503994097409,
+        0.1557060901638175,
+        0.1557060901638175
+      ]
+    }
+  ]
+}

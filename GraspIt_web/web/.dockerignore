@@ -1,0 +1,9 @@
+# Only what the Dockerfile copies; node_modules and the build are made inside the image.
+*
+!package.json
+!package-lock.json
+!index.html
+!vite.config.js
+!src/
+!public/
+!nginx/

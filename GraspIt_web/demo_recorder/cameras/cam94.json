@@ -1,0 +1,55 @@
+{
+  "source": {
+    "camera": "cam_419122270994 (RealSense D405, flange)",
+    "calibration": "registrierung/calib_data/calib_20261210/T_tool0_cam_419122270994.json (2026-12-10)",
+    "image": "448x448 crop (x0,y0 = 480,50) of the 1280x720 color image, as the robot publishes it",
+    "intrinsics": "librealsense factory calibration (confirmed to 0.5 % by a fit over the robot's motion)",
+    "hand_eye_rms_px": 0.288,
+    "hand_eye": "tool0 (flange) -> optical frame, from a ChArUco board",
+    "collision": "a RealSense D405 as in realsense_1280x720.json"
+  },
+  "topic": "/flange_camera/cam_419122270994",
+  "intrinsics": {
+    "width": 448,
+    "height": 448,
+    "fx": 652.5098267,
+    "fy": 650.6367798,
+    "ppx": 151.1264648,
+    "ppy": 308.9534607,
+    "model": "distortion.inverse_brown_conrady",
+    "coeffs": [
+      -0.05189700052142143,
+      0.0587008111178875,
+      0.00034585967659950256,
+      -5.9131914895260707e-05,
+      -0.019242405891418457
+    ]
+  },
+  "hand_eye": {
+    "position": [
+      -0.007203,
+      0.089314,
+      0.079922
+    ],
+    "orientation_xyzw": [
+      0.0864016,
+      -0.00267819,
+      0.00416592,
+      0.99624808
+    ]
+  },
+  "collision": {
+    "body_size": [
+      0.042,
+      0.042,
+      0.023
+    ],
+    "body_center": [
+      0.0,
+      0.0,
+      -0.0078
+    ],
+    "mount_width": 0.04,
+    "margin": 0.01
+  }
+}

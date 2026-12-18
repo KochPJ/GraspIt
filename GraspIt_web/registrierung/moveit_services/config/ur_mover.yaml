@@ -1,0 +1,6 @@
+/**:
+  ros__parameters:
+    pose_frame: base
+    tcp_xyz: [0.0, 0.0, 0.2047]
+    tcp_rotvec: [0.0, 0.0, 0.0]
+    velocity_scaling: 0.05

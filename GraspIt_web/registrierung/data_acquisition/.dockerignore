@@ -1,0 +1,21 @@
+# node_modules is ~200 MB and is reinstalled by `npm ci` inside the image anyway, so
+# sending it as build context only makes every build slower - and a host-built
+# node_modules is the wrong platform's binaries besides.
+frontend/node_modules/
+frontend/dist/
+data_acquisition/static/dist/
+
+# Colcon output and caches - regenerated in the image.
+build/
+install/
+log/
+**/__pycache__/
+*.pyc
+.pytest_cache/
+
+# Machine-local runtime state (tasks, containers, scene, bag annotations). Baking one
+# machine's tasks into the image would hand them to every other machine.
+data/
+
+.git/
+rosbags/

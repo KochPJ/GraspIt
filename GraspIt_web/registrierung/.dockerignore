@@ -1,0 +1,6 @@
+# The ur_robot image builds with all of registrierung/ as its context (docker-compose.yml); the
+# data folders are no part of any image.
+calib_data
+labels
+rosbags
+KALIBRIERUNG.md

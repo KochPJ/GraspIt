@@ -1,0 +1,6 @@
+build/
+install/
+log/
+.git/
+.dockerignore
+README.md

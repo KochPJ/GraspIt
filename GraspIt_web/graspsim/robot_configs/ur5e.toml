@@ -1,0 +1,19 @@
+# UR5e + Robotiq Hand-E (Aufbau wie in pl/pl.py) - derselbe Roboter wie in der Demo-Aufnahme,
+# ohne Anbauteile (Kamerahalterung, Finger, Kupplung).
+# Alle Felder von RobotSpec (robot.py) können hier überschrieben werden.
+robot = "ur5e"
+
+# cuRobo-Config: graspsims eigene, mit den Kollisionssphären des Hand-E (relativ zu graspsim/;
+# sonst relativ zu cuRobos robot-Config-Ordner)
+robot_cfg_path = "robot_configs/curobo/ur5e.yml"
+# Lula-Configs (relativ zur Extension omni.isaac.motion_generation, falls keine lokale Datei).
+# Die URDF ist graspsims eigene: die der Extension, der Ellbogen bei ±2π wie die anderen Gelenke.
+robot_description_path = "motion_policy_configs/universal_robots/ur5e/rmpflow/ur5e_robot_description.yaml"
+urdf_path = "robot_configs/lula/ur5e.urdf"
+
+# Der Hand-E aus graspsims eigenem assets/ (relativ zu graspsim/), kein Nucleus-Server nötig
+gripper_usd = "assets/robotiq_hand_e/Robotiq_Hand_E_base.usd"
+
+# Basis relativ zur mittleren Greifposition (z relativ zur Tischhöhe)
+init_position = [0.0, -0.44343, 0.0]
+default_joint_positions = [-1.6, -1.5, -2.3, -0.7, 1.5, -1.6, 0.0, 0.0]
